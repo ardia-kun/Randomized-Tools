@@ -1,0 +1,38 @@
+[package]
+name = "engine"
+version = "0.1.0"
+edition = "2021"
+description = "Mesin PDF Randomized Tools, dikompilasi ke WebAssembly"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+qrcode = { version = "0.14", default-features = false }
+
+[dependencies.lopdf]
+version = "0.48"
+default-features = false
+
+[dependencies.image]
+version = "0.25"
+default-features = false
+features = ["jpeg", "png"]
+
+[dependencies.rust_xlsxwriter]
+version = "0.107"
+features = ["wasm"]
+
+[dependencies.getrandom]
+version = "0.3"
+features = ["wasm_js"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
