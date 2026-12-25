@@ -1,4 +1,5 @@
 import { h, toast, handoff } from './ui.js';
+import { rest } from './engine.js';
 import { detect, pending } from './tools/downloader.js';
 // Tambah tool baru: tambahkan satu entri di sini, lalu modulnya di js/tools/.
 // ext: jenis file yang diterima, kw: kata kunci tambahan untuk pencarian.
@@ -115,7 +116,7 @@ async function route(first) {
   const [mid, tid] = location.hash.replace(/^#\/?/, '').split('/');
   const menu = MENUS.find(m => m.id === mid), tool = menu?.tools.find(t => t.id === tid);
   if (!tool?.ext.length) handoff.files = null;
-  cleanup?.(); cleanup = null;
+  cleanup?.(); cleanup = null; rest();
   nav.replaceChildren(...MENUS.map(m => h('a', { href: '#/' + m.id, 'aria-current': m === menu && 'page' }, m.name)));
   document.title = (tool ? tool.name + ' · ' : menu ? menu.name + ' · ' : '') + 'Randomized Tools';
   if (!menu) main.replaceChildren(...home());

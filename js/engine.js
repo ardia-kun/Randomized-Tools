@@ -2,6 +2,8 @@
 import { UserError } from './ui.js';
 let w, n = 0; const wait = new Map();
 function reset(msg) { w?.terminate(); w = null; wait.forEach(p => p.no(new Error(msg))); wait.clear(); }
+// Lepas memori mesin saat pengguna pindah tool.
+export function rest() { if (w && !wait.size) { w.terminate(); w = null; } }
 export function call(fn, ...args) {
   if (!w) {
     w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });

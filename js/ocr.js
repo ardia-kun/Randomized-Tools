@@ -1,19 +1,14 @@
 // OCR (membaca tulisan dari gambar) dengan Tesseract, sepenuhnya di perangkat pengguna.
 import { renderPage, freeCanvas } from './libs.js';
 const dir = new URL('../vendor/ocr/', import.meta.url).href;
-let worker, onpct;
-export async function ocrStart(say) {
-  onpct = null;
-  if (!worker) {
-    say?.('Menyiapkan OCR… Pertama kali perlu mengunduh sekitar 8 MB.');
-    worker = import(dir + 'tesseract.esm.min.js').then(({ default: T }) => T.createWorker(['ind', 'eng'], 1, {
-      workerPath: dir + 'worker.min.js', corePath: dir + 'tesseract-core-simd-lstm.wasm.js', langPath: dir.slice(0, -1), gzip: true, workerBlobURL: false,
-      logger: m => m.status === 'recognizing text' && onpct?.(m.progress), errorHandler: () => {}
-    })).catch(e => { worker = null; console.error(e); throw new Error('OCR gagal dimuat. Periksa koneksi internet.'); });
-  }
-  return worker;
-}
-export async function ocrStop() { const w = worker; worker = null; if (w) (await w.catch(() => null))?.terminate(); }
+// Dua halaman sekaligus bila HP punya cukup inti CPU dan memori.
+export const OCR_LANES = (navigator.hardwareConcurrency || 2) >= 4 && (navigator.deviceMemory || 4) >= 4 ? 2 : 1;
+let lanes = [];
+const open = () => { const l = { pct: null, busy: Promise.resolve(), load: 0 }; l.worker = import(dir + 'tesseract.esm.min.js').then(({ default: T }) => T.createWorker(['ind', 'eng'], 1, {
+  workerPath: dir + 'worker.min.js', corePath: dir + 'tesseract-core-simd-lstm.wasm.js', langPath: dir.slice(0, -1), gzip: true, workerBlobURL: false,
+  logger: m => m.status === 'recognizing text' && l.pct?.(m.progress), errorHandler: () => {}
+})).catch(e => { lanes = []; console.error(e); throw new Error('OCR gagal dimuat. Periksa koneksi internet.'); }); lanes.push(l); return l; };
+export async function ocrStop() { const all = lanes; lanes = []; for (const l of all) l.worker.then(w => w.terminate()).catch(() => {}); }
 
 // Garis tabel mengganggu OCR: hapus dari gambar, tetapi catat posisinya untuk menyusun tabel.
 function stripRules(canvas, scale) {
@@ -42,10 +37,15 @@ function stripRules(canvas, scale) {
 }
 
 // Hasilnya berbentuk sama dengan readPage: potongan teks beserta posisi dalam titik PDF.
-export async function ocrPage(page, pct) {
-  const w = await ocrStart(), v = page.getViewport({ scale: 1 });
-  const { canvas, scale } = await renderPage(page, 250 / 72); onpct = pct; const rules = stripRules(canvas, scale);
-  let data; try { ({ data } = await w.recognize(canvas, {}, { text: false, blocks: true })); } finally { onpct = null; freeCanvas(canvas); }
+export async function ocrPage(page, pct, say) {
+  if (!lanes.length) say?.('Menyiapkan OCR… Pertama kali perlu mengunduh sekitar 8 MB.');
+  let l = lanes.find(l => !l.load); if (!l) l = lanes.length < OCR_LANES ? open() : lanes.reduce((a, b) => b.load < a.load ? b : a);
+  l.load++; const turn = l.busy, mine = turn.then(() => read(page, pct, l)); l.busy = mine.catch(() => {}); try { return await mine; } finally { l.load--; }
+}
+async function read(page, pct, l) {
+  const w = await l.worker, v = page.getViewport({ scale: 1 });
+  const { canvas, scale } = await renderPage(page, 230 / 72); l.pct = pct; pct?.(0); const rules = stripRules(canvas, scale);
+  let data; try { ({ data } = await w.recognize(canvas, {}, { text: false, blocks: true })); } finally { l.pct = null; freeCanvas(canvas); }
   const items = [], lines = (data.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines));
   const sizes = [];
   for (const l of lines) {

@@ -1,7 +1,7 @@
 // Memisahkan objek utama dari latarnya (model U²-Net kecil) di thread terpisah.
 import * as ort from '../vendor/ai/ort.wasm.min.mjs';
 const dir = new URL('../vendor/ai/', import.meta.url).href;
-ort.env.wasm.wasmPaths = dir; ort.env.wasm.numThreads = 1; ort.env.logLevel = 'error';
+ort.env.wasm.wasmPaths = dir; ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1; ort.env.logLevel = 'error';
 const model = ort.InferenceSession.create(dir + 'latar.onnx');
 onmessage = async ({ data: { px } }) => { // px: RGBA 320×320
   try {

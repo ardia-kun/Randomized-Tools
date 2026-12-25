@@ -11,6 +11,7 @@ export async function loadPhoto(file, max) {
 }
 export function fromPixels(px, w, h) { const c = canvas(w, h); c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer, px.byteOffset, px.length), w, h), 0, 0); return c; }
 let worker;
+export function cutoutStop() { worker?.terminate(); worker = null; }
 export async function cutout(photo, say) { // → kanvas dengan latar transparan
   if (!worker) { say?.('Menyiapkan AI… Pertama kali perlu mengunduh sekitar 9 MB.'); worker = new Worker(new URL('./latar-worker.js', import.meta.url), { type: 'module' }); } else say?.('Memisahkan latar…');
   const s = canvas(320, 320), x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(photo, 0, 0, 320, 320);
@@ -18,7 +19,10 @@ export async function cutout(photo, say) { // → kanvas dengan latar transparan
     const fail = () => { worker?.terminate(); worker = null; no(new Error('AI gagal dimuat. Periksa koneksi internet.')); };
     worker.onmessage = ({ data }) => data.e ? (console.error(data.e), fail()) : ok(data.y); worker.onerror = e => { e.preventDefault?.(); fail(); }; worker.postMessage({ px: pixels(s).data });
   });
-  say?.('Merapikan tepi…'); const im = pixels(photo), a = await call('matte', im.data, photo.width, photo.height, mask, 320, 320); return withAlpha(photo, a);
+  // Tepi dihaluskan di ukuran sedang, lalu dipakai sebagai masker foto ukuran penuh.
+  say?.('Merapikan tepi…'); const k = Math.min(1, 1200 / Math.max(photo.width, photo.height)), m = canvas(photo.width * k, photo.height * k); m.getContext('2d', { willReadFrequently: true }).drawImage(photo, 0, 0, m.width, m.height);
+  const im = pixels(m), a = await call('matte', im.data, m.width, m.height, mask, 320, 320), d = im.data; for (let i = 0; i < a.length; i++) d[i * 4 + 3] = a[i]; m.getContext('2d').putImageData(im, 0, 0);
+  const c = canvas(photo.width, photo.height), z = c.getContext('2d'); z.imageSmoothingQuality = 'high'; z.drawImage(photo, 0, 0); z.globalCompositeOperation = 'destination-in'; z.drawImage(m, 0, 0, c.width, c.height); return c;
 }
 export function withAlpha(photo, a) { const im = pixels(photo); for (let i = 0; i < a.length; i++) im.data[i * 4 + 3] = Math.min(im.data[i * 4 + 3], a[i]); const c = canvas(photo.width, photo.height); c.getContext('2d').putImageData(im, 0, 0); return c; }
 // Latar polos (logo, tanda tangan): warna tepi gambar dijadikan transparan.

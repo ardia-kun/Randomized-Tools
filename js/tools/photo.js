@@ -1,7 +1,7 @@
 import { h, dropzone, output, run, field, select, baseName, toast } from '../ui.js';
 import * as L from '../libs.js';
 import { call, pdfBlob } from '../engine.js';
-import { loadPhoto, cutout, colorKey, canvas, pixels } from '../photo.js';
+import { loadPhoto, cutout, cutoutStop, colorKey, canvas, pixels } from '../photo.js';
 const ACC = '.jpg,.jpeg,.png,.webp,.avif,.bmp';
 export default (root, tool) => ({ 'hapus-latar': latar, 'pas-foto': pasFoto, 'upscale-foto': upscaler })[tool.id](root);
 
@@ -19,7 +19,7 @@ function latar(root) {
   function show() { col.hidden = bg.value !== 'x'; tf.hidden = mode.value !== 'polos'; if (!cut) return; const k = Math.min(1, 1000 / Math.max(photo.width, photo.height)), c = canvas(photo.width * k, photo.height * k); paint(c); view.replaceChildren(c); view.hidden = bar.hidden = false; }
   async function work() { const my = ++seq; cut = null; view.hidden = bar.hidden = true; panel.hidden = false; show(); try { out.progress('Membuka foto…'); photo ||= await loadPhoto(file, 2600); const r = mode.value === 'ai' ? await cutout(photo, t => my === seq && out.progress(t)) : colorKey(photo, +tol.value); if (my !== seq) return; cut = r; out.clear(); show(); } catch (e) { if (my === seq) out.error(e); } }
   one(root, f => { file = f; photo = null; work(); }); mode.onchange = work; tol.onchange = work; bg.onchange = () => { out.clear(); show(); }; col.oninput = show;
-  root.append(panel, view, bar, out.el, h('p', { class: 'hint', style: 'margin-top:14px' }, 'Hasil terbaik didapat dari foto dengan objek yang jelas dan latar yang tidak terlalu ramai.')); show(); return () => { seq++; out.clear(); };
+  root.append(panel, view, bar, out.el, h('p', { class: 'hint', style: 'margin-top:14px' }, 'Hasil terbaik didapat dari foto dengan objek yang jelas dan latar yang tidak terlalu ramai.')); show(); return () => { seq++; out.clear(); cutoutStop(); };
 }
 
 const SIZES = { '2x3': [2.15, 2.8], '3x4': [2.8, 3.8], '4x6': [3.8, 5.6] }; // ukuran cetak yang lazim di studio foto, dalam cm
@@ -59,19 +59,21 @@ function pasFoto(root) {
     const note = `${nx * ny} foto ${size.value.replace('x', '×')} · cetak pada ukuran 100%`; if (paper.value === '4r') return out.done(await L.toBlob(c, 'image/jpeg', .95), name + '-4R.jpg', note);
     const P = [595.28, 841.89]; out.done(pdfBlob(await call('images_to_pdf', [{ pw: P[0], ph: P[1], x: 0, y: 0, w: P[0], h: P[1] }], [await L.toBytes(c, 'image/jpeg', .95)])), name + '-A4.pdf', note);
   }
-  root.append(panel, out.el, h('p', { class: 'hint', style: 'margin-top:14px' }, 'Pakai foto menghadap depan dengan cahaya merata. Cek dulu aturan warna latar dari instansi yang meminta.')); return () => { seq++; out.clear(); };
+  root.append(panel, out.el, h('p', { class: 'hint', style: 'margin-top:14px' }, 'Pakai foto menghadap depan dengan cahaya merata. Cek dulu aturan warna latar dari instansi yang meminta.')); return () => { seq++; out.clear(); cutoutStop(); };
 }
 
 function upscaler(root) {
-  const out = output(), fac = select([['2', '2× lebih besar'], ['4', '4× lebih besar']]), info = h('p', { class: 'hint', style: 'margin-top:10px' }), cmp = h('div'); let file, photo, dead = false, seq = 0;
-  const lim = () => fac.value === '4' ? 1.5e6 : 3e6;
+  const out = output(), fac = select([['2', '2× lebih besar'], ['4', '4× lebih besar']]), mode = select([['cepat', 'Cepat'], ['detail', 'Detail (jauh lebih lama)']]), info = h('p', { class: 'hint', style: 'margin-top:10px' }), cmp = h('div'); let file, photo, dead = false, seq = 0, stopAI = () => {};
+  // Beban AI sebanding dengan jumlah piksel yang dibaca, bukan ukuran hasilnya.
+  const plan = () => { const F = +fac.value, A = photo.width * photo.height, fast = mode.value === 'cepat', out = Math.min(1, Math.sqrt(16e6 / (A * F * F))), W2 = Math.round(photo.width * F * out), k = Math.min(1, W2 / photo.width, fast ? Math.max(.6, Math.sqrt(.45e6 / A)) : 1, Math.sqrt((fast ? 1.2e6 : 2.5e6) / A)); return { W2, H2: Math.round(photo.height * W2 / photo.width), k, capped: out < 1 }; };
+  const stop = h('button', { hidden: true, onclick: () => { seq++; stopAI(); out.clear(); btn.disabled = false; stop.hidden = true; } }, 'Batalkan');
   const btn = h('button', { class: 'pri', onclick: () => run(btn, out, async () => {
-    const my = ++seq; cmp.replaceChildren(); const { upscale } = await import('../upscale.js'), F = +fac.value, k = Math.min(1, Math.sqrt(lim() / (photo.width * photo.height))), src = canvas(photo.width * k, photo.height * k), x = src.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, src.width, src.height); x.imageSmoothingQuality = 'high'; x.drawImage(photo, 0, 0, src.width, src.height);
-    const r = await upscale(src, F, (t, p) => out.progress(t, p), () => dead || my !== seq); if (!r) return;
-    out.done(await L.toBlob(r, 'image/jpeg', .94), `${baseName(file.name)}-${F}x.jpg`, `${r.width} × ${r.height} piksel`); compare(src, r, F);
+    const my = ++seq; cmp.replaceChildren(); stop.hidden = false; const { upscale, upscaleStop } = await import('../upscale.js'); stopAI = upscaleStop; const { W2, k } = plan(), src = canvas(photo.width * k, photo.height * k), x = src.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, src.width, src.height); x.imageSmoothingQuality = 'high'; x.drawImage(photo, 0, 0, src.width, src.height);
+    let r; try { r = await upscale(src, W2, (t, p) => my === seq && out.progress(t, p), () => dead || my !== seq); } catch (e) { if (my !== seq) return; throw e; } finally { if (my === seq) stop.hidden = true; } if (!r || my !== seq) return;
+    out.done(await L.toBlob(r, 'image/jpeg', .94), `${baseName(file.name)}-${fac.value}x.jpg`, `${r.width} × ${r.height} piksel`); compare(photo, r, r.width / photo.width);
   }) }, 'Tingkatkan foto');
   function compare(a, b, F) { const S = Math.min(260, a.width, a.height), sx = (a.width - S) / 2, sy = (a.height - S) / 3, mk = (im, k, t) => { const c = canvas(S * 2, S * 2), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, sx * k, sy * k, S * k, S * k, 0, 0, S * 2, S * 2); return h('figure', {}, c, h('figcaption', { class: 'hint' }, t)); }; cmp.replaceChildren(h('div', { class: 'compare' }, mk(a, 1, 'Sebelum'), mk(b, F, 'Sesudah'))); }
-  const panel = h('div', { class: 'panel', hidden: true }, field('Ukuran hasil', fac), info, h('div', { class: 'row end' }, btn)); const tell = () => { if (!photo) return; const k = Math.min(1, Math.sqrt(lim() / (photo.width * photo.height))), F = +fac.value; info.textContent = `${photo.width} × ${photo.height} jadi ${Math.round(photo.width * k) * F} × ${Math.round(photo.height * k) * F} piksel.` + (k < 1 ? ' Foto ini besar, jadi dikecilkan dulu supaya HP kuat.' : ''); };
-  one(root, async f => { file = f; seq++; out.clear(); cmp.replaceChildren(); try { photo = await loadPhoto(f, 4000); panel.hidden = false; tell(); } catch (e) { panel.hidden = true; out.error(e); } }); fac.onchange = () => { out.clear(); tell(); };
-  root.append(panel, out.el, cmp, h('p', { class: 'hint', style: 'margin-top:14px' }, 'AI menebak detail yang hilang, jadi hasilnya bisa sedikit berbeda dari aslinya, terutama wajah dan tulisan kecil.')); return () => { dead = true; out.clear(); };
+  const panel = h('div', { class: 'panel', hidden: true }, h('div', { class: 'row' }, field('Ukuran hasil', fac), field('Mode', mode)), info, h('div', { class: 'row end' }, btn, stop)); const tell = () => { if (!photo) return; const p = plan(); info.textContent = `${photo.width} × ${photo.height} jadi ${p.W2} × ${p.H2} piksel.` + (p.capped ? ' Dibatasi 16 megapiksel supaya HP kuat.' : '') + (photo.width * photo.height > 4e6 ? ' Foto ini sudah besar, jadi hasilnya mungkin tidak terlihat jauh berbeda.' : ''); };
+  one(root, async f => { file = f; seq++; out.clear(); cmp.replaceChildren(); try { photo = await loadPhoto(f, 4000); panel.hidden = false; tell(); } catch (e) { panel.hidden = true; out.error(e); } }); fac.onchange = mode.onchange = () => { out.clear(); tell(); };
+  root.append(panel, out.el, cmp, h('p', { class: 'hint', style: 'margin-top:14px' }, 'AI menebak detail yang hilang, jadi hasilnya bisa sedikit berbeda dari aslinya, terutama wajah dan tulisan kecil.')); return () => { dead = true; out.clear(); stopAI(); };
 }

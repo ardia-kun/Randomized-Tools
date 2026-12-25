@@ -2,7 +2,7 @@ import { h, dropzone, output, run, field, select, fileList, baseName, UserError 
 import * as L from '../libs.js';
 import { readPage, toLines, gutter, readingOrder, toParagraphs, pickColors, ruledTables, alignedTables } from '../layout.js';
 import { call, pdfBlob, bytes, passwords } from '../engine.js';
-import { ocrStart, ocrPage, ocrStop } from '../ocr.js';
+import { ocrPage, ocrStop, OCR_LANES } from '../ocr.js';
 import { docxToDef } from '../docx.js';
 import { pptxToDef } from '../pptx.js';
 
@@ -41,12 +41,15 @@ export default function (root, tool) {
   return () => { out.clear(); ocrStop(); };
 }
 
-// Baca satu halaman; bila tidak ada teksnya, pakai OCR.
+// Baca satu halaman; bila tidak ada teksnya, pakai OCR. Halaman berikutnya dikerjakan lebih dulu di inti CPU lain.
 async function smartRead(page, doc, out, i, n) {
-  const P = await readPage(page, doc.OPS); if (P.items.length) return P;
-  await ocrStart(t => out.progress(t));
-  const say = p => out.progress(`OCR halaman ${i} dari ${n}`, (i - 1 + p) / n); say(0);
-  return ocrPage(page, say);
+  const jobs = doc.ocr ||= {}, start = k => jobs[k] ||= (async () => {
+    const pg = k === i ? page : await doc.getPage(k), P = await readPage(pg, doc.OPS); if (P.items.length) return P;
+    return ocrPage(pg, p => { if (doc.at === k) out.progress(`OCR halaman ${k} dari ${n}`, (k - 1 + p) / n); }, t => out.progress(t));
+  })();
+  doc.at = i; const now = start(i);
+  if (OCR_LANES > 1 && i < n) page.getTextContent().then(t => { if (!t.items.some(x => x.str?.trim())) start(i + 1).catch(() => {}); }).catch(() => {}); // hanya bila halaman ini memang hasil scan
+  try { return await now; } finally { delete jobs[i]; }
 }
 export async function ocrPdf(file, o, out) {
   const doc = await L.openPdf(file), n = doc.numPages, plan = []; let words = 0, skip = 0;

@@ -12,6 +12,6 @@ Pustaka pihak ketiga di folder ini
 Perubahan: `pdfmake.min.js` diubah satu baris supaya posisi garis bawah tidak ikut turun saat spasi baris besar.
 - mediabunny 1.66.8, @mediabunny/mp3-encoder (memuat LAME, LGPL), @mediabunny/aac-encoder (memuat FFmpeg, LGPL) — MPL-2.0
 - onnxruntime-web 1.31.1 — MIT
-- @tensorflow/tfjs-core dan tfjs-backend-webgl — Apache-2.0
+- @tensorflow/tfjs-core, tfjs-backend-webgl, dan tfjs-backend-webgpu — Apache-2.0
 - `ai/latar.onnx`: U²-Net (u2netp) dari proyek rembg — Apache-2.0
 - `ai/upscale.bin`: bobot realesr-general-x4v3 dari Real-ESRGAN, disimpan sebagai float16 — BSD-3-Clause
