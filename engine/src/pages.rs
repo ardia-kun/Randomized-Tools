@@ -137,3 +137,21 @@ pub fn protect(data: &[u8], old: &str, new: &str) -> Res<Vec<u8>> {
     d.save_to(&mut out).map_err(|e| Fail(e.to_string()))?;
     Ok(out)
 }
+
+/// Hapus anotasi dan kotak formulir sebuah halaman beserta isinya.
+pub fn drop_annots(d: &mut Document, page: ObjectId) {
+    for w in annots(d, page) {
+        let parent = d.get_dictionary(w).ok().and_then(|x| x.get(b"Parent").ok()).and_then(|o| o.as_reference().ok());
+        // Nilai formulir bisa tersimpan di induknya, bukan di kotaknya.
+        if let Some(p) = parent.filter(|p| *p != page) { if let Ok(f) = d.get_dictionary_mut(p) { f.remove(b"V"); f.remove(b"DV"); } }
+        d.objects.remove(&w);
+    }
+    if let Ok(p) = d.get_dictionary_mut(page) { p.remove(b"Annots"); }
+}
+/// Buang salinan isi dokumen di luar halaman: struktur aksesibilitas, metadata, daftar isi, dan XFA.
+pub fn forget(d: &mut Document) {
+    if let Ok(c) = d.catalog_mut() { for k in [&b"StructTreeRoot"[..], b"MarkInfo", b"Metadata", b"Outlines", b"PieceInfo"] { c.remove(k); } }
+    let form = d.catalog().ok().and_then(|c| c.get(b"AcroForm").ok()).and_then(|o| o.as_reference().ok());
+    if let Some(f) = form { if let Ok(f) = d.get_dictionary_mut(f) { f.remove(b"XFA"); } }
+    else if let Ok(Object::Dictionary(f)) = d.catalog_mut().and_then(|c| c.get_mut(b"AcroForm")) { f.remove(b"XFA"); }
+}

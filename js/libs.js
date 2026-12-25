@@ -10,10 +10,10 @@ const script = f => cache[f] ||= new Promise((ok, no) => {
 });
 export const docxLib = async () => (await script('docx.min.js'), window.docx);
 export const zipLib = async () => (await script('jszip.min.js'), window.JSZip);
-export const mammothLib = async () => (await script('mammoth.browser.min.js'), window.mammoth);
 export const excelLib = async () => (await script('exceljs.min.js'), window.ExcelJS);
-export const pdfMakeLib = async () => { await script('pdfmake.min.js'); await script('vfs_fonts.js'); return window.pdfMake; };
-export const htmlToPdfLib = async () => (await script('html-to-pdfmake.js'), window.htmlToPdfmake);
+// Font setara: Liberation Sans/Serif ≈ Arial/Times New Roman, Carlito ≈ Calibri.
+export const FONTS = Object.fromEntries([['Sans', 'LiberationSans'], ['Serif', 'LiberationSerif'], ['Carlito', 'Carlito']].map(([k, f]) => [k, Object.fromEntries([['normal', 'Regular'], ['bold', 'Bold'], ['italics', 'Italic'], ['bolditalics', 'BoldItalic']].map(([a, b]) => [a, `${root}fonts/${f}-${b}.ttf`]))]));
+export const pdfMakeLib = async () => { await script('pdfmake.min.js'); window.pdfMake.setFonts?.(FONTS); window.pdfMake.fonts = FONTS; return window.pdfMake; };
 let pj;
 export async function openPdf(file) {
   pj ||= import(root + 'pdfjs/pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = root + 'pdfjs/pdf.worker.min.mjs'; return m; }).catch(e => { pj = null; throw e; });

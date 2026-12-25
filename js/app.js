@@ -18,7 +18,8 @@ const MENUS = [
     T('excel-ke-pdf', 'Excel ke PDF', 'Dari .xlsx atau .csv', 'grid', 'convert', 'Jadi PDF'),
     T('jpg-ke-pdf', 'JPG ke PDF', 'Gabungkan foto jadi PDF', 'img', 'convert', 'Jadi PDF'),
     T('png-ke-pdf', 'PNG ke PDF', 'Gabungkan gambar jadi PDF', 'img', 'convert', 'Jadi PDF'),
-    T('edit-pdf', 'Edit PDF', 'Ubah teks, coret, tanda tangan', 'pen', 'editor', 'Olah PDF'),
+    T('edit-pdf', 'Edit PDF', 'Ubah teks, sensor, tanda tangan', 'pen', 'editor', 'Olah PDF'),
+    T('ocr-pdf', 'OCR PDF scan', 'Hasil scan jadi bisa dicari dan disalin', 'scan', 'convert', 'Olah PDF'),
     T('gabung-pdf', 'Gabung PDF', 'Beberapa PDF jadi satu', 'merge', 'pages', 'Olah PDF'),
     T('hapus-halaman', 'Hapus halaman', 'Buang halaman yang dipilih', 'trash', 'pages', 'Olah PDF'),
     T('atur-halaman', 'Atur halaman', 'Urutkan dan putar halaman', 'sort', 'pages', 'Olah PDF'),
@@ -52,6 +53,7 @@ const I = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   unlock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.500-2"/>',
   qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v2M14 20h2M18 18h2v2"/>',
+  scan: '<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 9h8M8 12h8M8 15h5"/>',
   stamp: '<path d="M9.500 13c.5-3-1.500-4-1.500-6a4 4 0 0 1 8 0c0 2-2 3-1.500 6H19v4H5v-4zM5 21h14"/>'
 };
 const icon = n => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${I[n]}</svg>`; return t.content.firstChild; };

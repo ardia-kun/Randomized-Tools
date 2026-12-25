@@ -19,9 +19,11 @@ PDF dan gambar diproses di perangkatmu sendiri. Tidak ada file yang diunggah ke 
 
 ### Dokumen
 
-- **Dari PDF:** Word, Excel, JPG, PNG, teks
-- **Jadi PDF:** Word (.docx), Excel (.xlsx, .csv), JPG, PNG
-- **Olah PDF:** edit (ubah teks, coret, stabilo, tanda tangan, gambar), gabung, pisah, hapus halaman, urutkan dan putar, kompres, nomor halaman, watermark, kunci, dan buka kunci
+- **Dari PDF:** Word (termasuk tabel dan warna), Excel, JPG, PNG, teks
+- **Jadi PDF:** Word (.docx, termasuk header, footer, dan nomor halaman), Excel (.xlsx, .csv), JPG, PNG
+- **OCR:** PDF hasil scan dibaca otomatis saat diubah ke Word, Excel, atau teks, dan bisa dijadikan PDF yang dapat dicari
+- **Edit PDF:** ubah teks, tambah teks, coret, stabilo, tanda tangan, gambar, dan sensor permanen
+- **Olah PDF:** gabung, pisah, hapus halaman, urutkan dan putar, kompres, nomor halaman, watermark, kunci, dan buka kunci
 
 ### Gambar
 
@@ -81,10 +83,10 @@ Server [cobalt](https://github.com/imputnet/cobalt) milik sendiri juga bisa dipa
 
 ## Batasan
 
-- Hasil PDF ke Word mempertahankan teks, format huruf, dan gambar, tetapi tabel rumit bisa bergeser.
-- PDF hasil scan tidak bisa diubah menjadi teks atau Excel karena belum ada OCR.
-- Word ke PDF tidak membawa header, footer, dan font khusus.
-- "Ubah teks" dan "Tutup putih" di editor menimpa tulisan lama, tidak menghapusnya dari file. Jangan dipakai untuk menyensor data rahasia.
+- OCR mengenali bahasa Indonesia dan Inggris. Tulisan tangan dan scan yang buram sering salah baca.
+- Hasil OCR ke Word tidak membawa foto dan format tebal atau miring.
+- Word ke PDF memakai font pengganti yang mirip Times New Roman, Arial, dan Calibri. Catatan kaki dipindah ke akhir dokumen.
+- "Tutup putih" di editor hanya menutupi. Untuk data rahasia, pakai "Sensor": halamannya disimpan sebagai gambar sehingga tulisan di baliknya hilang.
 
 ## Teknologi
 
@@ -92,6 +94,7 @@ Server [cobalt](https://github.com/imputnet/cobalt) milik sendiri juga bisa dipa
 | --- | --- |
 | Mesin PDF, Excel, dan QR (`engine/`) | Rust, dikompilasi ke WebAssembly |
 | Tampilan (`index.html`, `css/`, `js/`) | HTML, CSS, dan JavaScript tanpa framework |
+| OCR (`vendor/ocr/`) | Tesseract, dikompilasi ke WebAssembly |
 | Server pengunduh (`server/`) | Python dan yt-dlp |
 
 Mesin Rust berjalan di Web Worker supaya tampilan tidak macet. Pustaka lain di `vendor/` dimuat hanya saat tool terkait dipakai.

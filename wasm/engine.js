@@ -136,6 +136,38 @@ export function compress(data, password, max_side, quality) {
 }
 
 /**
+ * @param {Uint8Array | number[]} data
+ * @param {string} password
+ * @param {Uint32Array | number[]} list
+ * @param {Blobs} blobs
+ * @returns {Uint8Array}
+ */
+export function flatten(data, password, list, blobs) {
+    _assertClass(blobs, Blobs);
+    let ptr0, len0, ptr1, len1, ptr2, len2;
+    try {
+        ptr0 = passArray8ToWasm0(data, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passStringToWasm0(password, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArray32ToWasm0(list, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 4, 4); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.flatten(ptr0, len0, ptr1, len1, ptr2, len2, blobs.__wbg_ptr);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v4 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    return v4;
+}
+
+/**
  * @param {string} layout
  * @param {Blobs} blobs
  * @returns {Uint8Array}

@@ -29,8 +29,8 @@ export async function withFiles(files, fn) {
 }
 export const pdfBlob = b => new Blob([b], { type: 'application/pdf' });
 // Huruf di luar font bawaan PDF (emoji, aksara Jawa, dll.) dijadikan gambar.
-export async function textPng(text, size, hex, bold) {
-  const k = 4, c = document.createElement('canvas'), x = c.getContext('2d'), font = `${bold ? 700 : 400} ${size * k}px Helvetica, Arial, sans-serif`;
+export async function textPng(text, size, hex, bold, family = 'Helvetica, Arial, sans-serif') {
+  const k = 4, c = document.createElement('canvas'), x = c.getContext('2d'), font = `${bold ? 700 : 400} ${size * k}px ${family}`;
   x.font = font; c.width = Math.ceil(x.measureText(text).width + 2 * k); c.height = Math.ceil(size * 1.5 * k);
   x.font = font; x.fillStyle = hex; x.fillText(text, 0, size * k);
   const b = await new Promise(r => c.toBlob(r));

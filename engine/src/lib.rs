@@ -54,6 +54,8 @@ impl Blobs {
 #[wasm_bindgen]
 pub fn overlay(data: &[u8], password: &str, ops: &str, blobs: &Blobs) -> Result<Vec<u8>, JsError> { js(draw::overlay(data, password, ops, &blobs.list)) }
 #[wasm_bindgen]
+pub fn flatten(data: &[u8], password: &str, list: &[u32], blobs: &Blobs) -> Result<Vec<u8>, JsError> { js(draw::flatten(data, password, list, &blobs.list)) }
+#[wasm_bindgen]
 pub fn images_to_pdf(layout: &str, blobs: &Blobs) -> Result<Vec<u8>, JsError> { js(images::to_pdf(layout, &blobs.list)) }
 #[wasm_bindgen]
 pub fn compress(data: &[u8], password: &str, max_side: u32, quality: u8) -> Result<Vec<u8>, JsError> { js(images::compress(data, password, max_side, quality)) }

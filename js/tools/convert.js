@@ -1,18 +1,21 @@
 import { h, dropzone, output, run, field, select, fileList, baseName, UserError } from '../ui.js';
 import * as L from '../libs.js';
-import { readPage, toLines, gutter, readingOrder, toParagraphs } from '../layout.js';
-import { call, pdfBlob } from '../engine.js';
+import { readPage, toLines, gutter, readingOrder, toParagraphs, pickColors, ruledTables, alignedTables } from '../layout.js';
+import { call, pdfBlob, bytes, passwords } from '../engine.js';
+import { ocrStart, ocrPage, ocrStop } from '../ocr.js';
+import { docxToDef } from '../docx.js';
 
 const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
 const DEF = {
   'pdf-ke-word': { accept: '.pdf', job: pdfToWord, opts: () => ({ mode: ['Hasil', select([['teks', 'Teks bisa diedit'], ['gambar', 'Persis aslinya (gambar)']])] }),
-    note: 'Teks, format huruf, dan gambar ikut terbawa. Tabel rumit bisa bergeser; untuk tabel pakai PDF ke Excel.' },
+    note: 'Teks, tabel, format huruf, dan gambar ikut terbawa. Halaman hasil scan dibaca dengan OCR, jadi periksa lagi ejaannya.' },
   'pdf-ke-excel': { accept: '.pdf', job: pdfToExcel, opts: () => ({ num: ['Format angka di PDF', select([['id', '1.234,56 (Indonesia)'], ['en', '1,234.56 (Inggris)'], ['teks', 'Biarkan sebagai teks']])], sheet: ['Lembar', select([['page', 'Satu lembar per halaman'], ['one', 'Semua di satu lembar']])] }),
-    note: 'Hanya untuk PDF yang teksnya bisa diseleksi, bukan hasil scan. Cek ulang angka penting.' },
-  'pdf-ke-teks': { accept: '.pdf', job: pdfToText },
+    note: 'Halaman hasil scan dibaca dengan OCR. Cek ulang angka penting.' },
+  'pdf-ke-teks': { accept: '.pdf', job: pdfToText, note: 'Halaman hasil scan dibaca dengan OCR bahasa Indonesia dan Inggris.' },
+  'ocr-pdf': { accept: '.pdf', job: ocrPdf, note: 'Tampilannya tetap sama. Hanya ditambah lapisan teks supaya bisa dicari dan disalin.' },
   'pdf-ke-jpg': { accept: '.pdf', job: (f, o, out) => pdfToImages(f, o, out, 'jpg'), opts: () => ({ dpi: ['Kualitas', dpi()] }) },
   'pdf-ke-png': { accept: '.pdf', job: (f, o, out) => pdfToImages(f, o, out, 'png'), opts: () => ({ dpi: ['Kualitas', dpi()] }) },
-  'word-ke-pdf': { accept: '.docx', job: wordToPdf, note: 'Teks, tabel, daftar, dan gambar ikut terbawa. Header, footer, dan font khusus tidak.' },
+  'word-ke-pdf': { accept: '.docx', job: wordToPdf, note: 'Header, footer, nomor halaman, tabel, dan gambar ikut terbawa. Font diganti yang paling mirip, jadi pergantian halaman bisa sedikit berbeda.' },
   'excel-ke-pdf': { accept: '.xlsx,.csv', job: excelToPdf, opts: () => ({ dir: ['Arah kertas', select([['auto', 'Otomatis'], ['portrait', 'Tegak'], ['landscape', 'Mendatar']])] }), note: 'Grafik dan gambar di dalam Excel tidak ikut.' },
   'jpg-ke-pdf': { accept: '.jpg,.jpeg,.png,.webp', multiple: true, job: imagesToPdf, opts: imgOpts },
   'png-ke-pdf': { accept: '.png,.jpg,.jpeg,.webp', multiple: true, job: imagesToPdf, opts: imgOpts }
@@ -33,7 +36,30 @@ export default function (root, tool) {
   function sync() { panel.hidden = !files.length; drop.classList.toggle('small', !!files.length); out.clear(); }
   root.append(drop, list.el, panel, out.el); if (d.note) root.append(h('p', { class: 'hint', style: 'margin-top:14px' }, d.note));
   sync();
-  return () => out.clear();
+  return () => { out.clear(); ocrStop(); };
+}
+
+// Baca satu halaman; bila tidak ada teksnya, pakai OCR.
+async function smartRead(page, doc, out, i, n) {
+  const P = await readPage(page, doc.OPS); if (P.items.length) return P;
+  await ocrStart(t => out.progress(t));
+  const say = p => out.progress(`OCR halaman ${i} dari ${n}`, (i - 1 + p) / n); say(0);
+  return ocrPage(page, say);
+}
+async function ocrPdf(file, o, out) {
+  const doc = await L.openPdf(file), n = doc.numPages, plan = []; let words = 0, skip = 0;
+  try {
+    for (let i = 1; i <= n; i++) {
+      const page = await doc.getPage(i), had = (await page.getTextContent()).items.some(t => t.str?.trim()); if (had) { skip++; continue; }
+      const P = await smartRead(page, doc, out, i, n), u = page.userUnit || 1; page.cleanup(); if (!P.items.length) continue;
+      const ok = await call('measure', P.items.map(t => t.s), false); words += P.items.length;
+      plan.push({ page: i - 1, ops: P.items.map((t, k) => ({ t: 'hidden', s: ok[k].ok ? t.s : t.s.replace(/[^\x20-\x7e\xa0-\xff]/g, '?'), x: t.x / u, y: t.y / u, size: t.size / u, w: t.w / u })) });
+    }
+  } finally { doc.close(); }
+  if (skip === n) throw new UserError('Teks di PDF ini sudah bisa dicari dan disalin, jadi tidak perlu OCR.');
+  if (!words) throw new UserError('Tidak ada tulisan yang terbaca. Coba scan dengan cahaya lebih terang dan posisi tegak.');
+  out.progress('Menyusun PDF…');
+  out.done(pdfBlob(await call('overlay', await bytes(file), passwords.get(file) || '', plan, [])), baseName(file.name) + '-ocr.pdf', `${words} kata terbaca`);
 }
 
 async function pdfToImages(file, o, out, ext) {
@@ -54,7 +80,7 @@ async function pdfToImages(file, o, out, ext) {
 
 async function pdfToWord(file, o, out) {
   const D = await L.docxLib(), doc = await L.openPdf(file), n = doc.numPages, sections = [];
-  let scans = 0;
+  let scans = 0; const BORD = { style: 'single', size: 4, color: '000000' }, NONE = { style: 'none', size: 0, color: 'auto' };
   const pic = async (canvas, x, y, w, ht, W, H) => {
     let c = canvas;
     if (w != null) { const s = canvas.width / W; c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(ht * s)); c.getContext('2d').drawImage(canvas, x * s, y * s, w * s, ht * s, 0, 0, c.width, c.height); }
@@ -66,53 +92,81 @@ async function pdfToWord(file, o, out) {
   try {
     for (let i = 1; i <= n; i++) {
       out.progress(`Halaman ${i} dari ${n}`, (i - 1) / n);
-      const page = await doc.getPage(i), P = await readPage(page, doc.OPS);
+      const page = await doc.getPage(i), P = o.mode === 'gambar' ? { ...(v => ({ w: v.width, h: v.height }))(page.getViewport({ scale: 1 })), items: [] } : await smartRead(page, doc, out, i, n);
+      if (P.ocr) scans++;
       const size = { width: Math.round(P.w * 20), height: Math.round(P.h * 20) };
       if (o.mode === 'gambar' || !P.items.length) {
-        if (!P.items.length) scans++;
         const { canvas } = await L.renderPage(page, 2.2), p = await pic(canvas, 0, 0, null, null, P.w, P.h); L.freeCanvas(canvas);
         const k = (P.h - 24) / P.h; // sisakan ruang agar tidak meluap ke halaman kosong
         sections.push({ properties: { page: { size, margin: { top: 60, bottom: 0, left: Math.round(P.w * (1 - k) * 10), right: 0, header: 0, footer: 0 } } }, children: [new D.Paragraph({ spacing: { before: 0, after: 0 }, children: [img(p, k)] })] });
         continue;
       }
-      const all = toLines(P.items), g = gutter(all, P.w);
-      const groups = readingOrder(all, g);
-      const left = Math.min(...all.map(l => l.x)), right = Math.max(...all.map(l => l.r));
+      const all = toLines(P.items), g = gutter(all, P.w), inside = (t, i) => i.x + i.w / 2 > t.x && i.x + i.w / 2 < t.r && i.y - i.size * 0.3 > t.y && i.y - i.size * 0.3 < t.b;
+      let tables = ruledTables(P.rules).filter(t => P.items.some(i => inside(t, i)) && (t.r - t.x) * (t.b - t.y) > 400);
+      tables = tables.filter(t => !tables.some(u => u !== t && u.x <= t.x + 1 && u.y <= t.y + 1 && u.r >= t.r - 1 && u.b >= t.b - 1));
+      let free = P.items.filter(i => !tables.some(t => inside(t, i)));
+      if (!g) { const more = alignedTables(toLines(free)); tables.push(...more); free = free.filter(i => !more.some(t => inside(t, i))); }
+      if (P.colorful) {
+        const { canvas: c } = await L.renderPage(page, 2), cells = tables.filter(t => t.ruled).flatMap(t => t.cells.map(q => [q, t.xs[q.col] + 1.6, t.ys[q.row] + 1.6]));
+        pickColors(c, P.w, P.items, cells.map(([, x, y]) => [x, y])).forEach((f, k) => { cells[k][0].fill = f; }); L.freeCanvas(c);
+      }
+      const groups = readingOrder(toLines(free), g);
+      const left = Math.min(...all.map(l => l.x), ...tables.map(t => t.x)), right = Math.max(...all.map(l => l.r));
       const pics = P.images.filter(m => m.w * m.h < P.w * P.h * 0.85 && !P.images.some(b => b !== m && b.x <= m.x && b.y <= m.y && b.x + b.w >= m.x + m.w && b.y + b.h >= m.y + m.h && b.w * b.h > m.w * m.h && b.w * b.h < P.w * P.h * 0.85)).slice(0, 40);
       let canvas = pics.length ? (await L.renderPage(page, 2)).canvas : null;
       const blocks = [];
       for (const grp of groups.filter(x => x.length)) {
         const gl = Math.min(...grp.map(l => l.x)), gr = Math.max(...grp.map(l => l.r));
         const wide = !g || grp.wide;
-        for (const p of toParagraphs(grp, wide ? left : gl, wide ? right : gr)) blocks.push({ y: p.y, x: gl, p });
+        for (const p of toParagraphs(grp, wide ? left : gl, wide ? right : gr)) blocks.push({ y: p.y, x: gl, p, b: p.end });
       }
       for (const m of pics) {
         const p = await pic(canvas, m.x, m.y, m.w, m.h, P.w, P.h);
         const at = blocks.findIndex(b => b.y > m.y && (!g || Math.abs(b.x - m.x) < P.w * 0.3));
-        blocks.splice(at < 0 ? blocks.length : at, 0, { y: m.y, x: m.x, p: null, pic: p, mid: Math.abs(m.x + m.w / 2 - P.w / 2) < 20 });
+        blocks.splice(at < 0 ? blocks.length : at, 0, { y: m.y, x: m.x, b: m.y + m.h, p: null, pic: p, mid: Math.abs(m.x + m.w / 2 - P.w / 2) < 20 });
       }
+      for (const t of tables) { const at = blocks.findIndex(b => b.y > t.y && (!g || Math.abs(b.x - t.x) < P.w * 0.3)); blocks.splice(at < 0 ? blocks.length : at, 0, { y: t.y, x: t.x, b: t.b, table: t }); }
+      // Jarak di sekitar tabel dan gambar dihitung dari tepinya, bukan dari baris teks sebelumnya.
+      blocks.forEach((b, k) => { const q = blocks[k - 1]; if (!q || b.y < q.b) { if (q && !q.p && b.p) b.p.before = 0; return; } if (b.p && !q.p) b.p.before = b.y - q.b; else if (!b.p && q.p) q.p.after = Math.max(0, b.y - q.b - q.p.size * 0.3); });
       if (canvas) L.freeCanvas(canvas);
       const tw = v => Math.round(v * 20);
-      const top = Math.max(18, Math.min(...all.map(l => l.y - l.size), ...pics.map(m => m.y)));
+      const top = Math.max(18, Math.min(...all.map(l => l.y - l.size), ...pics.map(m => m.y), ...tables.map(t => t.y)));
       sections.push({
         properties: { page: { size, margin: { top: tw(top), bottom: tw(Math.min(36, Math.max(12, P.h - all.at(-1).y - 12))), left: tw(Math.max(18, left)), right: tw(Math.max(18, Math.min(P.w - right, left + 20))), header: 0, footer: 0 } } },
-        children: blocks.map(({ p, pic, mid }) => {
+        children: blocks.flatMap(({ p, pic, mid, table }, bi) => {
+          if (table) return [makeTable(table), ...(bi === blocks.length - 1 || blocks[bi + 1].table ? [new D.Paragraph({ spacing: { before: 0, after: 0, line: 120 }, children: [] })] : [])];
           if (pic) { const k = Math.min(1, (P.w - Math.max(18, left) * 2) / pic.w); return new D.Paragraph({ alignment: mid ? 'center' : 'left', children: [img(pic, k)] }); }
-          return new D.Paragraph({
-            alignment: p.centered ? 'center' : p.right ? 'right' : p.n > 2 && p.full >= (p.n - 1) * 0.7 ? 'both' : 'left',
-            indent: p.centered || p.right ? undefined : g ? { firstLine: tw(Math.max(0, p.first - p.indent)) } : { left: tw(p.indent), ...(p.first >= p.indent ? { firstLine: tw(p.first - p.indent) } : { hanging: tw(p.indent - p.first) }) },
-            tabStops: p.stops.map(x => ({ type: 'left', position: tw(x) })),
-            spacing: { before: tw(Math.min(p.before, 60)), after: 0, line: p.step ? Math.round(Math.min(2.2, Math.max(1, p.step / p.size / 1.17)) * 240) : 240 },
-            children: p.runs.map(r => new D.TextRun({ children: r.s.split(/(\t)/).filter(Boolean).map(s => s === '\t' ? new D.Tab() : s.replace(/[\u0000-\u0008\u000b-\u001f]/g, '')), bold: r.bold, italics: r.italic, size: Math.max(2, Math.round(r.size * 2)), font: r.mono ? 'Courier New' : r.serif ? 'Times New Roman' : 'Arial' }))
-          });
+          return para(p, !g);
         })
       });
+      function makeTable(t) {
+        const inner = t.ruled ? BORD : NONE, R = t.ys.length - 1, rows = Array.from({ length: R }, () => []);
+        for (const c of t.cells) {
+          const x0 = t.xs[c.col], x1 = t.xs[c.col + c.cs], y0 = t.ys[c.row], y1 = t.ys[c.row + c.rs];
+          const its = P.items.filter(i => { const cx = i.x + i.w / 2, cy = i.y - i.size * 0.3; return cx > x0 && cx < x1 && cy > y0 && cy < y1; });
+          const ls = toLines(its), pad = ls.length ? Math.min(6, Math.max(1, Math.min(...ls.map(l => l.x)) - x0)) : 4, ps = ls.length ? toParagraphs(ls, x0 + pad, x1 - pad) : [];
+          ps.forEach((q, k) => { if (!k) q.before = 0; q.before = Math.min(q.before, 8); });
+          const midV = ls.length && y1 - y0 > ls[0].size * 2 && Math.abs((ls[0].y - ls[0].size * 0.8 - y0) - (y1 - ls.at(-1).y)) < 5 && ls[0].y - ls[0].size - y0 > 4;
+          rows[c.row].push(new D.TableCell({ width: { size: tw(x1 - x0), type: 'dxa' }, columnSpan: c.cs > 1 ? c.cs : undefined, rowSpan: c.rs > 1 ? c.rs : undefined, shading: c.fill ? { type: 'clear', fill: c.fill, color: 'auto' } : undefined, verticalAlign: midV ? 'center' : 'top',
+            margins: { left: tw(pad), right: tw(Math.min(pad, 3)), top: 0, bottom: 0, marginUnitType: 'dxa' }, borders: { top: inner, bottom: inner, left: inner, right: inner }, children: ps.length ? ps.map(q => para(q, true)) : [new D.Paragraph({ spacing: { before: 0, after: 0 }, children: [] })] }));
+        }
+        return new D.Table({ rows: rows.map((c, r) => new D.TableRow({ height: { value: tw(t.ys[r + 1] - t.ys[r]), rule: 'atLeast' }, children: c })), width: { size: tw(t.r - t.x), type: 'dxa' }, columnWidths: t.xs.slice(1).map((x, k) => tw(x - t.xs[k])), layout: 'fixed', indent: { size: tw(Math.max(0, t.x - Math.max(18, left))), type: 'dxa' }, borders: { top: inner, bottom: inner, left: inner, right: inner, insideHorizontal: inner, insideVertical: inner } });
+      }
+      function para(p, keep) {
+        return new D.Paragraph({
+          alignment: p.centered ? 'center' : p.right ? 'right' : p.n > 2 && p.full >= (p.n - 1) * 0.7 ? 'both' : 'left',
+          indent: p.centered || p.right ? undefined : !keep ? { firstLine: tw(Math.max(0, p.first - p.indent)) } : { left: tw(p.indent), ...(p.first >= p.indent ? { firstLine: tw(p.first - p.indent) } : { hanging: tw(p.indent - p.first) }) },
+          tabStops: p.stops.map(x => ({ type: 'left', position: tw(x) })),
+          spacing: { before: tw(Math.min(p.before, 60) + Math.max(0, p.before - 60) * 0.85), after: tw(Math.min(p.after || 0, 200) * 0.9), line: p.step ? Math.round(Math.min(2.2, Math.max(1, p.step / p.size / 1.17)) * 240) : 240 },
+          children: p.runs.map(r => new D.TextRun({ children: r.s.split(/(\t)/).filter(Boolean).map(s => s === '\t' ? new D.Tab() : s.replace(/[\u0000-\u0008\u000b-\u001f]/g, '')), bold: r.bold, italics: r.italic, color: r.color, size: Math.max(2, Math.round(r.size * 2)), font: r.mono ? 'Courier New' : r.serif ? 'Times New Roman' : 'Arial' }))
+        });
+      }
       page.cleanup();
     }
   } finally { doc.close(); }
   out.progress('Menyusun file Word…');
   const blob = await D.Packer.toBlob(new D.Document({ sections }));
-  out.done(new Blob([blob], { type: MIME.docx }), baseName(file.name) + '.docx', scans && o.mode === 'teks' ? `${scans} halaman hasil scan dimasukkan sebagai gambar` : '');
+  out.done(new Blob([blob], { type: MIME.docx }), baseName(file.name) + '.docx', scans ? `${scans} halaman dibaca dengan OCR` : '');
 }
 
 async function pdfToExcel(file, o, out) {
@@ -120,7 +174,7 @@ async function pdfToExcel(file, o, out) {
   try {
     for (let i = 1; i <= n; i++) {
       out.progress(`Halaman ${i} dari ${n}`, (i - 1) / n);
-      const page = await doc.getPage(i), P = await readPage(page, doc.OPS); page.cleanup();
+      const page = await doc.getPage(i), P = await smartRead(page, doc, out, i, n); page.cleanup();
       pages.push({ n: i, items: P.items.map(({ s, x, y, w, size, bold }) => ({ s, x, y, w, size, bold })) });
     }
   } finally { doc.close(); }
@@ -132,7 +186,7 @@ async function pdfToText(file, o, out) {
   try {
     for (let i = 1; i <= n; i++) {
       out.progress(`Halaman ${i} dari ${n}`, (i - 1) / n);
-      const page = await doc.getPage(i), P = await readPage(page, doc.OPS); page.cleanup();
+      const page = await doc.getPage(i), P = await smartRead(page, doc, out, i, n); page.cleanup();
       const all = toLines(P.items), groups = readingOrder(all, gutter(all, P.w));
       parts.push(groups.filter(x => x.length).map(l => toParagraphs(l, Math.min(...l.map(a => a.x)), Math.max(...l.map(a => a.r))).map(p => p.runs.map(r => r.s).join('')).join('\n')).join('\n'));
     }
@@ -141,7 +195,7 @@ async function pdfToText(file, o, out) {
   out.done(new Blob([parts.join('\n\n')], { type: 'text/plain' }), baseName(file.name) + '.txt');
 }
 
-const makePdf = async def => { const pm = await L.pdfMakeLib(); return await pm.createPdf(def).getBlob(); };
+const makePdf = async def => { const pm = await L.pdfMakeLib(); return await pm.createPdf({ ...def, defaultStyle: { font: 'Sans', ...def.defaultStyle } }).getBlob(); };
 const drawable = async (src, max = 2400) => { // gambar apa pun → JPEG/PNG yang aman dipakai
   const im = new Image(); im.src = src; await im.decode();
   const w = im.naturalWidth || 300, ht = im.naturalHeight || 300, k = Math.min(1, max / Math.max(w, ht)), c = document.createElement('canvas');
@@ -149,37 +203,10 @@ const drawable = async (src, max = 2400) => { // gambar apa pun → JPEG/PNG yan
   return { c, w, ht };
 };
 async function wordToPdf(file, o, out) {
-  const M = await L.mammothLib(), Z = await L.zipLib(), conv = await L.htmlToPdfLib(), buf = await file.arrayBuffer();
-  const xml = await (await Z.loadAsync(buf)).file('word/document.xml')?.async('string');
-  if (!xml) throw new UserError('File ini bukan dokumen Word .docx yang valid.');
-  const nums = (tag, keys, def) => { const t = [...xml.matchAll(new RegExp(`<w:${tag}\\b[^>]*>`, 'g'))].at(-1)?.[0] || ''; return keys.map((k, i) => { const m = new RegExp(`w:${k}="(-?\\d+)"`).exec(t); return m ? Math.abs(m[1] / 20) : def[i]; }); };
-  const [w, ht] = nums('pgSz', ['w', 'h'], [595.28, 841.89]), [ml, mt, mr, mb] = nums('pgMar', ['left', 'top', 'right', 'bottom'], [72, 72, 72, 72]);
   out.progress('Membaca dokumen…');
-  const AL = { center: 'center', right: 'right', end: 'right', both: 'justify' };
-  const res = await M.convertToHtml({ arrayBuffer: buf }, {
-    transformDocument: M.transforms.paragraph(p => AL[p.alignment] && !p.numbering && (!p.styleName || !/heading|title|judul/i.test(p.styleName)) ? { ...p, styleId: 'al', styleName: 'al-' + AL[p.alignment] } : p),
-    styleMap: ['center', 'right', 'justify'].map(a => `p[style-name='al-${a}'] => p.al-${a}:fresh`).concat(["p[style-name='Title'] => h1.al-center:fresh", 'u => u', "br[type='page'] => hr.pb"])
-  });
-  const dom = new DOMParser().parseFromString(res.value, 'text/html');
-  for (const im of dom.querySelectorAll('img')) {
-    try { const { c, w: iw } = await drawable(im.src); im.src = c.toDataURL('image/png'); im.setAttribute('width', Math.min(w - ml - mr, iw * 0.75)); } catch { im.remove(); }
-  }
-  for (const b of dom.querySelectorAll('hr.pb')) { // ganti halaman: naikkan ke tingkat teratas supaya bisa dijadikan pemisah
-    let top = b; while (top.parentNode !== dom.body) top = top.parentNode;
-    const m = dom.createElement('div'); m.textContent = '\ue000'; top.before(m); b.remove(); if (!top.textContent.trim() && !top.querySelector?.('img')) top.remove(); else if (top !== b) top.after(m);
-  }
-  dom.querySelectorAll('a:not([href])').forEach(a => a.replaceWith(...a.childNodes));
-  dom.querySelectorAll('a[href^="#"]').forEach(a => a.replaceWith(...a.childNodes)); // tautan dalam dokumen: teksnya saja
-  if (!dom.body.textContent.trim() && !dom.images.length) throw new UserError('Dokumen ini kosong.');
+  const { def, note } = await docxToDef(file, drawable);
   out.progress('Menyusun PDF…');
-  const content = conv(dom.body.innerHTML, { window, tableAutoSize: false, defaultStyles: { a: { color: '#0b57d0', decoration: 'underline' }, h1: { fontSize: 18, bold: true, marginBottom: 8 }, h2: { fontSize: 14, bold: true, marginTop: 6, marginBottom: 5 }, h3: { fontSize: 12, bold: true, marginTop: 4, marginBottom: 4 }, p: { margin: [0, 0, 0, 7] }, table: { marginBottom: 8 } } });
-  const walk = x => { if (Array.isArray(x)) return x.forEach(walk); if (!x || typeof x !== 'object') return;
-    if (x.text === '\ue000' || x.text?.[0]?.text === '\ue000') { for (const k of Object.keys(x)) delete x[k]; Object.assign(x, { text: '', pageBreak: 'after', fontSize: 1 }); return; }
-    if (x.table) { const n = Math.max(...x.table.body.map(r => r.length)); x.table.widths = Array(n).fill('*'); x.table.body.forEach(r => { while (r.length < n) r.push(''); }); }
-    for (const k of ['stack', 'text', 'ul', 'ol', 'columns']) if (typeof x[k] === 'object') walk(x[k]); if (x.table) x.table.body.forEach(walk); };
-  walk(content);
-  const blob = await makePdf({ content, pageSize: { width: w, height: ht }, pageMargins: [ml, mt, mr, mb], defaultStyle: { fontSize: 11, lineHeight: 1.15 }, styles: { 'al-center': { alignment: 'center' }, 'al-right': { alignment: 'right' }, 'al-justify': { alignment: 'justify' } }, info: { title: baseName(file.name) } });
-  out.done(blob, baseName(file.name) + '.pdf');
+  out.done(await makePdf({ ...def, info: { title: baseName(file.name) } }), baseName(file.name) + '.pdf', note);
 }
 
 function parseCsv(t) {

@@ -4,9 +4,10 @@ import { readPage, toLines } from '../layout.js';
 import { call, bytes, passwords, pdfBlob, textPng } from '../engine.js';
 import { single } from './pages.js';
 
+const fam = o => o.serif ? 'Times New Roman, Tinos, Liberation Serif, Noto Serif, serif' : 'Helvetica, Arial, sans-serif';
 const LH = 1.2; // jarak baris; koordinat objek memakai titik PDF dari kiri-atas
-const TOOLS = [['ganti', 'Ubah teks'], ['teks', 'Tambah teks'], ['pena', 'Pena'], ['stabilo', 'Stabilo'], ['kotak', 'Kotak'], ['hapus', 'Tutup putih'], ['ttd', 'Tanda tangan'], ['gambar', 'Gambar']];
-const HINT = { ganti: 'Ketuk baris teks yang mau diubah.', teks: 'Ketuk posisi teksnya.', pena: 'Coret langsung di halaman.', stabilo: 'Seret di atas teks.', kotak: 'Seret untuk membuat kotak.', hapus: 'Seret area yang mau ditutup.', pilih: 'Ketuk objek untuk memindah atau mengubahnya.' };
+const TOOLS = [['ganti', 'Ubah teks'], ['teks', 'Tambah teks'], ['pena', 'Pena'], ['stabilo', 'Stabilo'], ['kotak', 'Kotak'], ['hapus', 'Tutup putih'], ['sensor', 'Sensor'], ['ttd', 'Tanda tangan'], ['gambar', 'Gambar']];
+const HINT = { ganti: 'Ketuk baris teks yang mau diubah.', teks: 'Ketuk posisi teksnya.', pena: 'Coret langsung di halaman.', stabilo: 'Seret di atas teks.', kotak: 'Seret untuk membuat kotak.', hapus: 'Seret area yang mau ditutup.', sensor: 'Seret area rahasia. Isinya dihapus permanen saat disimpan.', pilih: 'Ketuk objek untuk memindah atau mengubahnya.' };
 
 export default root => single(root, (box, file, doc, out) => {
   const pages = Array.from({ length: doc.numPages }, () => ({ objs: [] }));
@@ -19,9 +20,9 @@ export default root => single(root, (box, file, doc, out) => {
   const prev = h('button', { class: 'ic', 'aria-label': 'Halaman sebelumnya', onclick: () => go(cur - 1) }, '←'), next = h('button', { class: 'ic', 'aria-label': 'Halaman berikutnya', onclick: () => go(cur + 1) }, '→'), num = h('span', { class: 'hint' });
   const saveBtn = h('button', { class: 'pri', onclick: () => run(saveBtn, out, save) }, 'Simpan PDF');
   box.append(h('div', { class: 'edbar' }, h('div', { class: 'edtools' }, Object.values(btns)), props, hint), stage, h('div', { class: 'row', style: 'justify-content:center' }, prev, num, next, ub, saveBtn), imgIn, out.el,
-    h('p', { class: 'hint', style: 'margin-top:14px' }, 'Ubah teks dan Tutup putih menimpa tulisan lama, tidak menghapusnya dari file. Jangan dipakai untuk menyembunyikan data rahasia.'));
+    h('p', { class: 'hint', style: 'margin-top:14px' }, 'Untuk data rahasia, pakai Sensor: halamannya disimpan sebagai gambar, jadi tulisan di baliknya benar-benar hilang. Tutup putih hanya menutupi.'));
 
-  function setMode(m) { mode = m; if (m !== 'pilih') sel = null; for (const k in btns) btns[k].setAttribute('aria-pressed', k === m); svg.classList.toggle('draw', ['pena', 'stabilo', 'kotak', 'hapus'].includes(m)); draw(); }
+  function setMode(m) { mode = m; if (m !== 'pilih') sel = null; for (const k in btns) btns[k].setAttribute('aria-pressed', k === m); svg.classList.toggle('draw', ['pena', 'stabilo', 'kotak', 'hapus', 'sensor'].includes(m)); draw(); }
   async function go(n) {
     if (n < 0 || n >= pages.length) return;
     cur = n; sel = null; const my = ++seq; prev.disabled = !n; next.disabled = n === pages.length - 1; num.textContent = `${n + 1} / ${pages.length}`;
@@ -30,14 +31,14 @@ export default root => single(root, (box, file, doc, out) => {
     W = v.width; H = v.height; lines = toLines(r.items); if (pageCanvas) L.freeCanvas(pageCanvas); pageCanvas = canvas;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`); holder.replaceChildren(canvas); draw();
   }
-  const measure = (() => { const x = document.createElement('canvas').getContext('2d'); return o => { x.font = `${o.bold ? 700 : 400} ${o.size}px Helvetica, Arial, sans-serif`; const l = o.s.split('\n'); return [Math.max(8, ...l.map(t => x.measureText(t).width)), l.length * o.size * LH]; }; })();
+  const measure = (() => { const x = document.createElement('canvas').getContext('2d'); return o => { x.font = `${o.bold ? 700 : 400} ${o.size}px ${fam(o)}`; const l = o.s.split('\n'); return [Math.max(8, ...l.map(t => x.measureText(t).width)), l.length * o.size * LH]; }; })();
   const bbox = o => o.t === 'text' ? [o.x, o.y, ...measure(o)] : o.t === 'path' ? (() => { const xs = o.pts.map(p => p[0]), ys = o.pts.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys); return [x, y, Math.max(...xs) - x, Math.max(...ys) - y]; })() : [o.x, o.y, o.w, o.h];
   function draw() {
     svg.replaceChildren();
     if (mode === 'ganti') for (const l of lines || []) svg.append(svgEl('rect', { x: l.x - 1, y: l.y - l.size * .85, width: l.r - l.x + 2, height: l.size * 1.12, fill: '#0b6a5b14', stroke: '#0b6a5b66', 'stroke-width': .5 }));
     for (const o of pages[cur].objs) {
       const g = svgEl('g', { class: 'ob' }); g.__o = o;
-      if (o.t === 'text') { if (o.bg) g.append(svgEl('rect', { x: o.cover[0], y: o.cover[1], width: o.cover[2], height: o.cover[3], fill: o.bg })); o.s.split('\n').forEach((s, i) => { const t = svgEl('text', { x: o.x, y: o.y + o.size * (.8 + i * LH), 'font-size': o.size, fill: o.color, 'font-weight': o.bold ? 700 : 400, 'font-family': 'Helvetica, Arial, sans-serif', style: 'white-space:pre;user-select:none' }); t.textContent = s; g.append(t); }); const [x, y, w, ht] = bbox(o); g.append(svgEl('rect', { x, y, width: w, height: ht, fill: 'transparent' })); }
+      if (o.t === 'text') { if (o.bg) g.append(svgEl('rect', { x: o.cover[0], y: o.cover[1], width: o.cover[2], height: o.cover[3], fill: o.bg })); o.s.split('\n').forEach((s, i) => { const t = svgEl('text', { x: o.x, y: o.y + o.size * (.8 + i * LH), 'font-size': o.size, fill: o.color, 'font-weight': o.bold ? 700 : 400, 'font-family': fam(o), style: 'white-space:pre;user-select:none' }); t.textContent = s; g.append(t); }); const [x, y, w, ht] = bbox(o); g.append(svgEl('rect', { x, y, width: w, height: ht, fill: 'transparent' })); }
       else if (o.t === 'path') { const d = 'M' + o.pts.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L') + (o.pts.length === 1 ? 'l.01 0' : ''), a = { d, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }; g.append(svgEl('path', { ...a, stroke: 'transparent', 'stroke-width': Math.max(18, o.lw) }), svgEl('path', { ...a, stroke: o.color, 'stroke-width': o.lw })); }
       else if (o.t === 'img') g.append(svgEl('image', { x: o.x, y: o.y, width: o.w, height: o.h, href: o.src, preserveAspectRatio: 'none' }));
       else g.append(svgEl('rect', { x: o.x, y: o.y, width: o.w, height: o.h, fill: o.fill || 'transparent', stroke: o.stroke || 'none', 'stroke-width': o.lw || 0, ...(o.multiply && { style: 'mix-blend-mode:multiply' }) }));
@@ -59,7 +60,7 @@ export default root => single(root, (box, file, doc, out) => {
         const b = h('button', { class: 'ic', 'aria-label': 'Tebal', 'aria-pressed': !!o.bold + '', onclick: () => { o.bold = !o.bold; b.setAttribute('aria-pressed', o.bold); draw(); } }, 'B');
         row.append(h('button', { class: 'ic', 'aria-label': 'Kecilkan huruf', onclick: step(-1) }, 'A−'), h('button', { class: 'ic', 'aria-label': 'Besarkan huruf', onclick: step(1) }, 'A+'), b, col(o.color, v => { o.color = v; draw(); }));
         if (o.fresh) { delete o.fresh; setTimeout(() => { ta.focus({ preventScroll: true }); ta.select(); }, 30); }
-      } else if (o.t === 'path') row.append(col(o.color, v => { o.color = v; draw(); })); else if (o.stroke) row.append(col(o.stroke, v => { o.stroke = v; draw(); })); else if (o.fill) row.append(col(o.fill, v => { o.fill = v; draw(); }));
+      } else if (o.t === 'path') row.append(col(o.color, v => { o.color = v; draw(); })); else if (o.stroke) row.append(col(o.stroke, v => { o.stroke = v; draw(); })); else if (o.fill && !o.secret) row.append(col(o.fill, v => { o.fill = v; draw(); }));
       row.append(h('button', { class: 'bad', onclick: () => { mark(); pages[cur].objs = pages[cur].objs.filter(x => x !== o); sel = null; draw(); } }, 'Hapus'), h('button', { onclick: () => { sel = null; draw(); } }, 'Selesai')); props.append(row);
     } else if (mode === 'pena' || mode === 'kotak') { props.hidden = false; const s = select([['1', 'Tipis'], ['2', 'Sedang'], ['5', 'Tebal']], '' + lw); s.onchange = () => { lw = +s.value; }; props.append(h('div', { class: 'row' }, col(color, v => { color = v; }), field('Garis', s))); }
   }
@@ -72,7 +73,7 @@ export default root => single(root, (box, file, doc, out) => {
       const o = t.parentNode?.__o; if (t.__h) act = { k: 'size', p, b: bbox(sel), o0: structuredClone(sel) }; else if (o) { sel = o; act = { k: 'move', p, o0: structuredClone(o) }; } else { sel = null; draw(); return; }
       svg.setPointerCapture(e.pointerId); draw();
     } else if (mode === 'pena') { mark(); act = { k: 'pen', o: { t: 'path', pts: [p], color, lw } }; pages[cur].objs.push(act.o); svg.setPointerCapture(e.pointerId); draw(); }
-    else if (['stabilo', 'kotak', 'hapus'].includes(mode)) { mark(); const s = { stabilo: { fill: '#ffe34d', multiply: true }, kotak: { stroke: color, lw }, hapus: { fill: '#ffffff' } }[mode]; act = { k: 'box', p, o: { t: 'rect', x: p[0], y: p[1], w: 0, h: 0, ...s } }; pages[cur].objs.push(act.o); svg.setPointerCapture(e.pointerId); }
+    else if (['stabilo', 'kotak', 'hapus', 'sensor'].includes(mode)) { mark(); const s = { stabilo: { fill: '#ffe34d', multiply: true }, kotak: { stroke: color, lw }, hapus: { fill: '#ffffff' }, sensor: { fill: '#000000', secret: true } }[mode]; act = { k: 'box', p, o: { t: 'rect', x: p[0], y: p[1], w: 0, h: 0, ...s } }; pages[cur].objs.push(act.o); svg.setPointerCapture(e.pointerId); }
   });
   svg.addEventListener('pointermove', e => {
     if (!act) return; const p = pt(e), dx = p[0] - act.p?.[0], dy = p[1] - act.p?.[1];
@@ -96,7 +97,7 @@ export default root => single(root, (box, file, doc, out) => {
       const g = x.getImageData(Math.max(0, Math.round(cv[0] * k - 2)), Math.max(0, Math.round((l.y - l.size * .4) * k)), 1, 1).data; // warna latar di kiri baris
       const area = x.getImageData(Math.round(l.x * k), Math.max(0, Math.round((l.y - l.size * .7) * k)), Math.max(1, Math.round(Math.min(l.r - l.x, 120) * k)), Math.max(1, Math.round(l.size * .7 * k))).data;
       let far = -1, ink = [17, 17, 17]; for (let i = 0; i < area.length; i += 4) { const d = Math.abs(area[i] - g[0]) + Math.abs(area[i + 1] - g[1]) + Math.abs(area[i + 2] - g[2]); if (d > far) { far = d; ink = [area[i], area[i + 1], area[i + 2]]; } }
-      mark(); const o = { t: 'text', s, x: l.x, y: l.y - l.size * .8, size: Math.round(l.size * 10) / 10, color: hex(ink), bold: l.items[0].bold, bg: hex(g), cover: cv, fresh: true }; pages[cur].objs.push(o); setMode('pilih'); sel = o; draw();
+      mark(); const o = { t: 'text', s, x: l.x, y: l.y - l.size * .8, size: Math.round(l.size * 10) / 10, color: hex(ink), bold: l.items[0].bold, serif: l.items[0].serif, bg: hex(g), cover: cv, erase: { t: 'erase', x: l.x, y: l.y, r: l.r, size: l.size }, was: s, fresh: true }; pages[cur].objs.push(o); setMode('pilih'); sel = o; draw();
     }
   });
   async function addImg(src) {
@@ -117,20 +118,36 @@ export default root => single(root, (box, file, doc, out) => {
   }
   async function save() {
     if (!pages.some(p => p.objs.length)) { out.clear(); return toast('Belum ada yang diubah.'); }
-    const blobs = [], plan = [];
+    const blobs = [], plan = [], check = [];
     for (const [page, { objs }] of pages.entries()) {
       if (!objs.length) continue; const ops = [];
       for (const o of objs) {
         if (o.t === 'text') {
+          if (o.erase) { ops.push(o.erase); check.push([page, o.erase, o.was]); }
           if (o.bg) ops.push({ t: 'rect', x: o.cover[0], y: o.cover[1], w: o.cover[2], h: o.cover[3], fill: o.bg });
           const ls = o.s.split('\n'), m = await call('measure', ls, !!o.bold);
-          for (const [i, s] of ls.entries()) { if (!s.trim()) continue; const y = o.y + o.size * (.8 + i * LH); if (m[i].ok) ops.push({ t: 'text', s, x: o.x, y, size: o.size, bold: !!o.bold, color: o.color }); else { const p = await textPng(s, o.size, o.color, o.bold); ops.push({ t: 'img', i: blobs.push(p.data) - 1, x: o.x, y: y + p.down, w: p.w, h: p.h }); } }
+          for (const [i, s] of ls.entries()) { if (!s.trim()) continue; const y = o.y + o.size * (.8 + i * LH); if (m[i].ok) ops.push({ t: 'text', s, x: o.x, y, size: o.size, bold: !!o.bold, serif: !!o.serif, color: o.color }); else { const p = await textPng(s, o.size, o.color, o.bold, fam(o)); ops.push({ t: 'img', i: blobs.push(p.data) - 1, x: o.x, y: y + p.down, w: p.w, h: p.h }); } }
         } else if (o.t === 'img') ops.push({ t: 'img', i: blobs.push(await bytes(await fetch(o.src))) - 1, x: o.x, y: o.y + o.h, w: o.w, h: o.h });
         else ops.push(o);
       }
       plan.push({ page, ops });
     }
-    out.done(pdfBlob(await call('overlay', await bytes(file), passwords.get(file) || '', plan, blobs)), baseName(file.name) + '-edit.pdf');
+    let res = await call('overlay', await bytes(file), passwords.get(file) || '', plan, blobs), note = '';
+    const secret = pages.flatMap((p, i) => p.objs.some(o => o.secret) ? [i] : []);
+    if (secret.length || check.length) {
+      const d = await L.openPdf(pdfBlob(res));
+      try {
+        // Pastikan tulisan lama memang sudah hilang dari file, bukan hanya tertutup.
+        let left = 0; const same = t => t.replace(/\s+/g, '');
+        for (const [page, e, was] of check) { if (secret.includes(page)) continue; const p = await d.getPage(page + 1), t = toLines((await readPage(p, d.OPS)).items).filter(l => Math.abs(l.y - e.y) < e.size * 0.3).map(l => l.items.map(i => i.s).join('')).join(''); if (same(t).includes(same(was)) && !pages[page].objs.some(o => o.t === 'text' && same(o.s).includes(same(was)))) left++; }
+        if (left) note = `${left} teks lama tertutup, tapi masih tersimpan di dalam file`;
+        if (secret.length) {
+          const pics = []; for (const [k, i] of secret.entries()) { out.progress(`Menyensor halaman ${i + 1}`, k / secret.length); const { canvas } = await L.renderPage(await d.getPage(i + 1), 200 / 72); pics.push(await L.toBytes(canvas, 'image/jpeg', 0.9)); L.freeCanvas(canvas); }
+          res = await call('flatten', res, '', secret, pics); note = [`${secret.length} halaman tersensor disimpan sebagai gambar`, note].filter(Boolean).join(' · ');
+        }
+      } finally { d.close(); }
+    }
+    out.done(pdfBlob(res), baseName(file.name) + '-edit.pdf', note);
   }
   setMode('pilih'); go(0).catch(e => out.error(e));
   return () => { seq++; out.clear(); };
