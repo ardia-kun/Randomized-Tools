@@ -31,20 +31,38 @@ PDF dan gambar diproses di perangkatmu sendiri. Tidak ada file yang diunggah ke 
 
 ## Menyiapkan server pengunduh
 
-GitHub Pages hanya bisa menyajikan halaman statis, sedangkan YouTube, Instagram, dan Facebook memblokir unduhan langsung dari browser. Karena itu, ketiganya butuh server kecil yang berjalan di perangkatmu.
+GitHub Pages hanya bisa menyajikan halaman statis, sedangkan YouTube, Instagram, dan Facebook memblokir unduhan langsung dari browser. Karena itu dibutuhkan server kecil. Ada dua pilihan, dan keduanya boleh dipasang bersamaan: situs akan mencoba yang satu lagi kalau yang pertama gagal.
 
-Di Android, pasang [Termux](https://termux.dev), lalu jalankan:
+### Di HP (disarankan untuk YouTube)
+
+Pasang [Termux](https://termux.dev), lalu jalankan:
 
 ```sh
-pkg install -y python ffmpeg nodejs
+curl -fsSLO https://ardia-kun.github.io/Randomized-Tools/server/termux.sh
+bash termux.sh
+```
+
+Supaya bisa dinyalakan sekali ketuk, pasang juga Termux:Widget dari sumber yang sama dengan Termux, lalu tambahkan widget **Randomized-Tools** ke layar utama.
+
+### Di cloud (gratis, Render)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/ardia-kun/Randomized-Tools)
+
+1. Masuk ke Render dengan GitHub, lalu setujui pemasangannya.
+2. Salin alamat `.onrender.com` dan nilai `TOKEN` dari menu **Environment**.
+3. Tempel keduanya di situs: **Server pengunduh → Simpan & cek server**.
+
+Paket gratisnya tertidur setelah 15 menit menganggur, jadi unduhan pertama bisa menunggu sekitar satu menit. YouTube sering menolak server cloud; untuk YouTube, pakai server di HP. Kalau unduhan mulai sering gagal, perbarui yt-dlp lewat **Manual Deploy → Clear build cache & deploy**.
+
+### Di komputer
+
+Siapkan Python, FFmpeg, dan Node.js, lalu:
+
+```sh
 pip install -U yt-dlp yt-dlp-ejs
 curl -O https://ardia-kun.github.io/Randomized-Tools/server/server.py
 python server.py
 ```
-
-Di komputer, siapkan Python, FFmpeg, dan Node.js, lalu mulai dari baris kedua.
-
-Biarkan server menyala, buka situsnya, lalu tekan **Server pengunduh → Cek server**. Izinkan akses jaringan lokal kalau browser bertanya.
 
 Pengaturan lewat variabel lingkungan:
 
@@ -54,11 +72,11 @@ Pengaturan lewat variabel lingkungan:
 | `HOST` | `127.0.0.1` | Alamat yang didengarkan |
 | `TOKEN` | kosong | Kunci akses, wajib kalau `HOST` dibuka ke jaringan |
 | `COOKIES` | kosong | Berkas `cookies.txt` untuk postingan yang meminta login |
+| `MAX_MB` | tanpa batas | Batas ukuran per berkas |
+| `LIGHT` | mati | Isi `1` supaya audio tetap M4A, untuk server ber-CPU kecil |
 | `ORIGINS` | situs ini dan `localhost:8000` | Situs yang boleh memakai server |
 
 Server [cobalt](https://github.com/imputnet/cobalt) milik sendiri juga bisa dipakai.
-
-Kalau unduhan tiba-tiba gagal, perbarui yt-dlp dulu: `pip install -U yt-dlp yt-dlp-ejs`.
 
 ## Batasan
 

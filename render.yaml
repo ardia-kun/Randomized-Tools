@@ -1,0 +1,21 @@
+# Server pengunduh gratis di Render. TOKEN dibuat otomatis; salin dari menu Environment.
+services:
+  - type: web
+    name: randomized-tools
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    healthCheckPath: /
+    buildFilter:
+      paths:
+        - server/server.py
+        - server/Dockerfile
+    envVars:
+      - key: TOKEN
+        generateValue: true
+      - key: LIGHT
+        value: "1"
+      - key: MAX_MB
+        value: "300"

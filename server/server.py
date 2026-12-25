@@ -7,7 +7,8 @@ API-nya kompatibel dengan cobalt: POST / dengan {"url": "..."}.
     python server.py                 # hanya bisa diakses dari perangkat ini
     TOKEN=rahasia HOST=0.0.0.0 python server.py   # untuk VPS (pasang HTTPS di depannya)
 
-Variabel lain: PORT (8787), COOKIES (berkas cookies.txt), ORIGINS (dipisah koma).
+Variabel lain: PORT (8787), COOKIES (berkas cookies.txt), ORIGINS (dipisah koma),
+MAX_MB (batas ukuran per berkas), LIGHT=1 (audio tetap M4A, untuk server ber-CPU kecil).
 """
 import hmac, json, os, re, secrets, shutil, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +24,7 @@ HOST, PORT = os.environ.get("HOST", "127.0.0.1"), int(os.environ.get("PORT", "87
 TOKEN, COOKIES = os.environ.get("TOKEN", ""), os.environ.get("COOKIES", "")
 ORIGINS = {o.strip() for o in os.environ.get("ORIGINS", "https://ardia-kun.github.io,http://localhost:8000,http://127.0.0.1:8000").split(",")}
 SITES = ("youtube.com", "youtu.be", "tiktok.com", "instagram.com", "facebook.com", "fb.watch")
+MAX_MB, LIGHT = int(os.environ.get("MAX_MB", "0")), os.environ.get("LIGHT") == "1"
 FFMPEG = bool(shutil.which("ffmpeg"))
 RUNTIMES = {n: {} for n in ("deno", "node", "bun") if shutil.which(n)}
 KEEP = 3600  # detik sebelum hasil unduhan dihapus
@@ -59,9 +61,11 @@ def options(folder, audio, quality, job):
         o["js_runtimes"] = RUNTIMES
     if COOKIES:
         o["cookiefile"] = COOKIES
+    if MAX_MB:
+        o["max_filesize"] = MAX_MB * 1024 * 1024
     if audio:
-        o["format"] = "ba/b"
-        if FFMPEG:
+        o["format"] = "ba[ext=m4a]/ba/b" if LIGHT else "ba/b"
+        if FFMPEG and not LIGHT:
             o["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}]
     else:
         o["format"] = "bv*+ba/b" if FFMPEG else "b"
@@ -74,6 +78,8 @@ def options(folder, audio, quality, job):
 def explain(e):
     m = re.sub(r"\x1b\[[0-9;]*m", "", str(e)).replace("ERROR: ", "")
     low = m.lower()
+    if "not a bot" in low:
+        return "YouTube menolak alamat internet server ini. Pakai server di HP."
     if "login" in low or "sign in" in low or "cookies" in low or "rate-limit" in low:
         return "Situs ini meminta login. Coba lagi nanti, atau jalankan server dengan COOKIES=cookies.txt."
     if "private" in low:
@@ -92,7 +98,7 @@ def fetch(body):
             y.download([body["url"]])
         got = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix not in (".part", ".ytdl"))
         if not got:
-            raise RuntimeError("no video")
+            raise RuntimeError(f"Berkas lebih besar dari batas {MAX_MB} MB. Pilih kualitas lebih rendah." if MAX_MB else "no video")
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
         raise
@@ -119,6 +125,9 @@ class Handler(BaseHTTPRequestHandler):
         o = self.headers.get("Origin")
         return o in ORIGINS
 
+    def auth_ok(self):
+        return not TOKEN or hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Api-Key {TOKEN}".encode())
+
     def cors(self):
         if self.origin_ok():
             self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
@@ -140,6 +149,11 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         self.reply({"status": "error", "error": {"code": "server", "message": text}}, code)
 
+    def do_HEAD(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_OPTIONS(self):
         self.send_response(204)
         self.cors()
@@ -149,7 +163,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if path == "/":
-            return self.reply({"randomized": {"ytdlp": yt_dlp.version.__version__, "ffmpeg": FFMPEG, "js": bool(RUNTIMES)}})
+            return self.reply({"randomized": {"ytdlp": yt_dlp.version.__version__, "ffmpeg": FFMPEG, "js": bool(RUNTIMES), "auth": self.auth_ok()}})
         if path.startswith("/progress/"):
             return self.reply({"percent": progress.get(path[10:])})
         item = files.get(path[8:]) if path.startswith("/tunnel/") else None
@@ -171,7 +185,7 @@ class Handler(BaseHTTPRequestHandler):
         sweep()
         if not self.origin_ok():
             return self.fail("Situs ini tidak diizinkan memakai server.", 403)
-        if TOKEN and not hmac.compare_digest(self.headers.get("Authorization", "").encode(), f"Api-Key {TOKEN}".encode()):
+        if not self.auth_ok():
             return self.fail("Kunci akses salah.", 401)
         try:
             size = int(self.headers.get("Content-Length", 0))
