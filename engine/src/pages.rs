@@ -155,3 +155,16 @@ pub fn forget(d: &mut Document) {
     if let Some(f) = form { if let Ok(f) = d.get_dictionary_mut(f) { f.remove(b"XFA"); } }
     else if let Ok(Object::Dictionary(f)) = d.catalog_mut().and_then(|c| c.get_mut(b"AcroForm")) { f.remove(b"XFA"); }
 }
+
+/// Buang kotak formulir setelah isinya digambar ke halaman; tautan dan catatan lain tetap ada.
+pub fn drop_form(data: &[u8]) -> Res<Vec<u8>> {
+    let mut d = open(data, "")?;
+    let ids: Vec<ObjectId> = d.get_pages().into_values().collect();
+    for id in ids {
+        let Some(list) = d.get_dictionary(id).ok().and_then(|p| p.get(b"Annots").ok()).and_then(|o| d.dereference(o).ok()).and_then(|x| x.1.as_array().ok()).cloned() else { continue };
+        let keep: Vec<Object> = list.into_iter().filter(|o| !d.dereference(o).ok().and_then(|x| x.1.as_dict().ok()).and_then(|a| a.get(b"Subtype").ok()).and_then(|s| s.as_name().ok()).is_some_and(|n| n == b"Widget")).collect();
+        d.get_dictionary_mut(id)?.set("Annots", keep);
+    }
+    d.catalog_mut()?.remove(b"AcroForm");
+    save(d)
+}

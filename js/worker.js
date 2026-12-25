@@ -10,6 +10,9 @@ const API = {
   images_to_pdf(lay, list) { const b = blobs(list); try { return E.images_to_pdf(JSON.stringify(lay), b); } finally { b.free(); } },
   tables_to_xlsx: (p, loc, one) => E.tables_to_xlsx(JSON.stringify(p), loc, one),
   measure: (list, bold) => list.map(s => ({ ok: E.can_encode(s), w: E.text_width(s, bold) })),
+  find_quad: E.find_quad, warp: E.warp, matte: E.matte, drop_form: E.drop_form,
+  // Turunkan kualitas bertahap sampai muat di bawah batas; hasil terkecil dikembalikan bila tidak pernah muat.
+  compress_to(data, pw, max) { let best = data; for (const [side, q] of [[2600, 85], [2000, 78], [1600, 70], [1300, 62], [1000, 52], [800, 42], [600, 32]]) { const r = E.compress(data, pw, side, q); if (r.length < best.length) best = r; if (best.length <= max) break; } return best === data ? data.slice() : best; },
   compress: E.compress, unlock: E.unlock, protect: E.protect, qr: E.qr
 };
 onmessage = async ({ data: { id, fn, args } }) => {

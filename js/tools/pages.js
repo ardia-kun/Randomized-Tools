@@ -105,15 +105,17 @@ function split(root) {
 
 function compress(root) {
   return single(root, (box, file, doc, out) => {
-    const lv = select([['1600,72', 'Seimbang'], ['1100,55', 'Sekecil mungkin'], ['2400,82', 'Tetap tajam']]);
+    const lv = select([['1600,72', 'Seimbang'], ['1100,55', 'Sekecil mungkin'], ['2400,82', 'Tetap tajam']]), kb = h('input', { type: 'number', min: 10, inputmode: 'numeric', placeholder: 'Bebas' });
     const btn = h('button', { class: 'pri', onclick: () => run(btn, out, async () => {
       const [side, q] = lv.value.split(',').map(Number);
       out.progress('Mengecilkan gambar di dalam PDF…');
-      const b = await withFiles([file], (d, p) => call('compress', d[0], p[0], side, q));
+      const max = +kb.value * 1024, b = await withFiles([file], (d, p) => max ? call('compress_to', d[0], p[0], max) : call('compress', d[0], p[0], side, q));
+      if (max && file.size <= max) throw new UserError(`PDF ini sudah di bawah ${kb.value} KB (${fmtSize(file.size)}), jadi bisa langsung dipakai.`);
       if (b.length >= file.size * 0.98) throw new UserError(`PDF ini sudah ringkas (${fmtSize(file.size)}). Tidak ada yang bisa dikecilkan lagi, jadi pakai file aslinya saja.`);
-      out.done(pdfBlob(b), baseName(file.name) + '-kecil.pdf', `turun ${Math.round((1 - b.length / file.size) * 100)}% dari ${fmtSize(file.size)}`);
+      out.done(pdfBlob(b), baseName(file.name) + '-kecil.pdf', `turun ${Math.round((1 - b.length / file.size) * 100)}% dari ${fmtSize(file.size)}` + (max && b.length > max ? ` · belum bisa di bawah ${kb.value} KB, ini yang terkecil` : ''));
     }) }, 'Kompres');
-    box.append(h('div', { class: 'panel' }, field('Tingkat', lv), h('p', { class: 'hint', style: 'margin-top:10px' }, 'Yang dikecilkan hanya gambar. Teks tetap tajam dan bisa diseleksi.'), h('div', { class: 'row end' }, btn)), out.el);
+    const lf = field('Tingkat', lv); kb.oninput = () => { lf.hidden = +kb.value > 0; };
+    box.append(h('div', { class: 'panel' }, h('div', { class: 'row' }, lf, field('Ukuran maksimal (KB)', kb)), h('p', { class: 'hint', style: 'margin-top:10px' }, 'Yang dikecilkan hanya gambar. Teks tetap tajam dan bisa diseleksi.'), h('div', { class: 'row end' }, btn)), out.el);
     return () => out.clear();
   });
 }

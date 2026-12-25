@@ -26,6 +26,8 @@ export function toast(msg) {
   t.textContent = msg; t.classList.add('on');
   clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3500);
 }
+// File yang dipilih di beranda, dititipkan ke tool yang dibuka berikutnya.
+export const handoff = { files: null };
 export function dropzone({ accept, multiple, label, small, onfiles }) {
   const exts = accept.split(',').map(s => s.trim().toLowerCase());
   const take = list => {
@@ -40,6 +42,7 @@ export function dropzone({ accept, multiple, label, small, onfiles }) {
   el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('over'); });
   el.addEventListener('dragleave', () => el.classList.remove('over'));
   el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('over'); take(e.dataTransfer.files); });
+  if (handoff.files) { const f = handoff.files; handoff.files = null; queueMicrotask(() => take(f)); }
   return el;
 }
 // Area hasil: progres, galat, dan tombol simpan.

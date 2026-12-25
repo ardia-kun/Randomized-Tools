@@ -10,11 +10,11 @@ const on = e => e ? !/^(0|false|none|off)$/.test(at(e) ?? '1') : undefined;
 const pt = v => v == null ? null : v / 20;
 const HI = { yellow: '#ffff00', green: '#00ff00', cyan: '#00ffff', magenta: '#ff00ff', blue: '#6699ff', red: '#ff6666', lightGray: '#d3d3d3', darkGray: '#a9a9a9', darkYellow: '#c0c000' };
 const hex = v => /^[0-9a-f]{6}$/i.test(v || '') ? '#' + v : null;
-const family = f => !f ? null : /calibri|carlito|candara|corbel|aptos|segoe/i.test(f) ? 'Carlito' : /times|cambria|georgia|garamond|book|palatino|serif|roman|century|constantia|minion/i.test(f) && !/sans|gothic/i.test(f) ? 'Serif' : 'Sans';
+export const family = f => !f ? null : /calibri|carlito|candara|corbel|aptos|segoe/i.test(f) ? 'Carlito' : /times|cambria|georgia|garamond|book|palatino|serif|roman|century|constantia|minion/i.test(f) && !/sans|gothic/i.test(f) ? 'Serif' : 'Sans';
 
 let measureReady; const mctx = document.createElement('canvas').getContext('2d');
-const loadMeasure = () => measureReady ||= Promise.all(Object.entries(FONTS).flatMap(([k, f]) => Object.entries(f).map(([v, u]) => { const x = new FontFace('rt-' + k, `url(${u})`, { weight: /bold/.test(v) ? '700' : '400', style: /italics/.test(v) ? 'italic' : 'normal' }); document.fonts.add(x); return x.load(); }))).catch(() => {});
-const width = r => { mctx.font = `${r.italics ? 'italic ' : ''}${r.bold ? 700 : 400} ${r.fontSize}px "rt-${r.font}", sans-serif`; return mctx.measureText(r.text).width; };
+export const loadMeasure = () => measureReady ||= Promise.all(Object.entries(FONTS).flatMap(([k, f]) => Object.entries(f).map(([v, u]) => { const x = new FontFace('rt-' + k, `url(${u})`, { weight: /bold/.test(v) ? '700' : '400', style: /italics/.test(v) ? 'italic' : 'normal' }); document.fonts.add(x); return x.load(); }))).catch(() => {});
+export const width = r => { mctx.font = `${r.italics ? 'italic ' : ''}${r.bold ? 700 : 400} ${r.fontSize}px "rt-${r.font}", sans-serif`; return mctx.measureText(r.text).width; };
 
 export async function docxToDef(file, drawable) {
   const zip = await (await zipLib()).loadAsync(await file.arrayBuffer());

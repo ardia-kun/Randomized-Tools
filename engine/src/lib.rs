@@ -3,6 +3,7 @@
 mod draw;
 mod images;
 mod pages;
+mod scan;
 mod table;
 
 use wasm_bindgen::prelude::*;
@@ -69,6 +70,14 @@ pub fn tables_to_xlsx(pages: &str, locale: &str, one_sheet: bool) -> Result<Vec<
 pub fn can_encode(s: &str) -> bool { draw::encode(s).is_some() }
 #[wasm_bindgen]
 pub fn text_width(s: &str, bold: bool) -> f32 { draw::width(s, bold) }
+#[wasm_bindgen]
+pub fn find_quad(px: &[u8], w: usize, h: usize) -> Vec<f32> { scan::find_quad(px, w, h) }
+#[wasm_bindgen]
+pub fn warp(px: &[u8], w: usize, h: usize, quad: &[f32], ow: usize, oh: usize, mode: u8) -> Vec<u8> { scan::warp(px, w, h, quad, ow, oh, mode) }
+#[wasm_bindgen]
+pub fn matte(px: &[u8], w: usize, h: usize, mask: &[f32], mw: usize, mh: usize) -> Vec<u8> { scan::matte(px, w, h, mask, mw, mh) }
+#[wasm_bindgen]
+pub fn drop_form(data: &[u8]) -> Result<Vec<u8>, JsError> { js(pages::drop_form(data)) }
 /// Kode QR sebagai deretan 0/1 persegi; sisi = akar panjangnya.
 #[wasm_bindgen]
 pub fn qr(text: &str) -> Result<Vec<u8>, JsError> {

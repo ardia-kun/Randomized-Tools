@@ -31,7 +31,7 @@ export default function (root, tool, menu) {
     h('h2', { class: 'sh' }, 'Di HP (Android)'),
     h('ol', {}, h('li', {}, 'Pasang Termux, lalu jalankan:', h('pre', {}, cmd), copy), h('li', {}, 'Biarkan Termux terbuka. Izinkan akses jaringan lokal kalau browser bertanya.')),
     field('Alamat server HP', inLocal),
-    h('h2', { class: 'sh' }, 'Di cloud (gratis)'),
+    h('h2', { class: 'sh' }, 'Di cloud (bisa diminta kartu)'),
     h('ol', {}, h('li', {}, 'Buka ', h('a', { href: 'https://dashboard.render.com/web/new', target: '_blank', rel: 'noopener' }, 'Render → New Web Service'), ' dan pilih Public Git Repository:', h('pre', {}, 'https://github.com/ardia-kun/Randomized-Tools')),
       h('li', {}, 'Isi Language: Docker, Root Directory: server, Instance Type: Free.'), h('li', {}, 'Tambahkan Environment Variable bernama TOKEN, isi dengan kata sandi acak buatanmu, lalu Deploy.'), h('li', {}, 'Isi alamat .onrender.com dan TOKEN tadi di sini.')),
     h('div', { class: 'row' }, field('Alamat server cloud', inCloud), field('Kunci akses', key)),

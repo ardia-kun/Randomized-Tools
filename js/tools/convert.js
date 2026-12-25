@@ -4,6 +4,7 @@ import { readPage, toLines, gutter, readingOrder, toParagraphs, pickColors, rule
 import { call, pdfBlob, bytes, passwords } from '../engine.js';
 import { ocrStart, ocrPage, ocrStop } from '../ocr.js';
 import { docxToDef } from '../docx.js';
+import { pptxToDef } from '../pptx.js';
 
 const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
 const DEF = {
@@ -16,6 +17,7 @@ const DEF = {
   'pdf-ke-jpg': { accept: '.pdf', job: (f, o, out) => pdfToImages(f, o, out, 'jpg'), opts: () => ({ dpi: ['Kualitas', dpi()] }) },
   'pdf-ke-png': { accept: '.pdf', job: (f, o, out) => pdfToImages(f, o, out, 'png'), opts: () => ({ dpi: ['Kualitas', dpi()] }) },
   'word-ke-pdf': { accept: '.docx', job: wordToPdf, note: 'Header, footer, nomor halaman, tabel, dan gambar ikut terbawa. Font diganti yang paling mirip, jadi pergantian halaman bisa sedikit berbeda.' },
+  'ppt-ke-pdf': { accept: '.pptx', job: (f, o, out) => officeToPdf(f, out, pptxToDef, 'Membaca slide…'), note: 'Teks, bentuk, gambar, dan tabel ikut terbawa. Animasi hilang, dan grafik belum didukung.' },
   'excel-ke-pdf': { accept: '.xlsx,.csv', job: excelToPdf, opts: () => ({ dir: ['Arah kertas', select([['auto', 'Otomatis'], ['portrait', 'Tegak'], ['landscape', 'Mendatar']])] }), note: 'Grafik dan gambar di dalam Excel tidak ikut.' },
   'jpg-ke-pdf': { accept: '.jpg,.jpeg,.png,.webp', multiple: true, job: imagesToPdf, opts: imgOpts },
   'png-ke-pdf': { accept: '.png,.jpg,.jpeg,.webp', multiple: true, job: imagesToPdf, opts: imgOpts }
@@ -46,7 +48,7 @@ async function smartRead(page, doc, out, i, n) {
   const say = p => out.progress(`OCR halaman ${i} dari ${n}`, (i - 1 + p) / n); say(0);
   return ocrPage(page, say);
 }
-async function ocrPdf(file, o, out) {
+export async function ocrPdf(file, o, out) {
   const doc = await L.openPdf(file), n = doc.numPages, plan = []; let words = 0, skip = 0;
   try {
     for (let i = 1; i <= n; i++) {
@@ -202,10 +204,9 @@ const drawable = async (src, max = 2400) => { // gambar apa pun → JPEG/PNG yan
   c.width = Math.max(1, w * k); c.height = Math.max(1, ht * k); const x = c.getContext('2d'); if (/jpe?g/i.test(src.slice(0, 20))) { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); } x.drawImage(im, 0, 0, c.width, c.height);
   return { c, w, ht };
 };
-async function wordToPdf(file, o, out) {
-  out.progress('Membaca dokumen…');
-  const { def, note } = await docxToDef(file, drawable);
-  out.progress('Menyusun PDF…');
+function wordToPdf(file, o, out) { return officeToPdf(file, out, docxToDef, 'Membaca dokumen…'); }
+async function officeToPdf(file, out, read, say) {
+  out.progress(say); const { def, note } = await read(file, drawable); out.progress('Menyusun PDF…');
   out.done(await makePdf({ ...def, info: { title: baseName(file.name) } }), baseName(file.name) + '.pdf', note);
 }
 

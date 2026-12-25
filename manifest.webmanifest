@@ -1,0 +1,7 @@
+{
+  "name": "Randomized Tools", "short_name": "Tools", "lang": "id", "id": "./", "start_url": "./", "scope": "./", "display": "standalone",
+  "background_color": "#f5f7f7", "theme_color": "#0b6a5b", "description": "Tools gratis untuk PDF, foto, dan video.",
+  "icons": [{ "src": "icons/192.png", "sizes": "192x192", "type": "image/png" }, { "src": "icons/512.png", "sizes": "512x512", "type": "image/png" }, { "src": "icons/maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }],
+  "shortcuts": [{ "name": "Scan dokumen", "url": "./#/dokumen/scan-dokumen" }, { "name": "Edit PDF", "url": "./#/dokumen/edit-pdf" }, { "name": "Downloader", "url": "./#/downloader" }],
+  "share_target": { "action": "./", "method": "GET", "params": { "title": "title", "text": "text", "url": "url" } }
+}
