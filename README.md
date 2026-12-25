@@ -46,11 +46,12 @@ Supaya bisa dinyalakan sekali ketuk, pasang juga Termux:Widget dari sumber yang 
 
 ### Di cloud (gratis, Render)
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/ardia-kun/Randomized-Tools)
+Pakai **New → Web Service**, bukan Blueprint, karena Blueprint bisa meminta kartu.
 
-1. Masuk ke Render dengan GitHub, lalu setujui pemasangannya.
-2. Salin alamat `.onrender.com` dan nilai `TOKEN` dari menu **Environment**.
-3. Tempel keduanya di situs: **Server pengunduh → Simpan & cek server**.
+1. Buka https://dashboard.render.com/web/new, pilih **Public Git Repository**, lalu isi `https://github.com/ardia-kun/Randomized-Tools`.
+2. Isi **Language** `Docker`, **Root Directory** `server`, dan **Instance Type** `Free`.
+3. Tambahkan Environment Variable `TOKEN` berisi kata sandi acak buatanmu, lalu tekan **Deploy**.
+4. Isi alamat `.onrender.com` dan `TOKEN` tadi di situs: **Server pengunduh → Simpan & cek server**.
 
 Paket gratisnya tertidur setelah 15 menit menganggur, jadi unduhan pertama bisa menunggu sekitar satu menit. YouTube sering menolak server cloud; untuk YouTube, pakai server di HP. Kalau unduhan mulai sering gagal, perbarui yt-dlp lewat **Manual Deploy → Clear build cache & deploy**.
 

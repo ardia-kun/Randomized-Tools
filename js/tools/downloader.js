@@ -32,7 +32,8 @@ export default function (root, tool, menu) {
     h('ol', {}, h('li', {}, 'Pasang Termux, lalu jalankan:', h('pre', {}, cmd), copy), h('li', {}, 'Biarkan Termux terbuka. Izinkan akses jaringan lokal kalau browser bertanya.')),
     field('Alamat server HP', inLocal),
     h('h2', { class: 'sh' }, 'Di cloud (gratis)'),
-    h('ol', {}, h('li', {}, h('a', { href: 'https://render.com/deploy?repo=https://github.com/ardia-kun/Randomized-Tools', target: '_blank', rel: 'noopener' }, 'Pasang di Render'), ', masuk dengan GitHub, lalu setujui.'), h('li', {}, 'Salin alamat .onrender.com dan nilai TOKEN dari menu Environment ke sini.')),
+    h('ol', {}, h('li', {}, 'Buka ', h('a', { href: 'https://dashboard.render.com/web/new', target: '_blank', rel: 'noopener' }, 'Render → New Web Service'), ' dan pilih Public Git Repository:', h('pre', {}, 'https://github.com/ardia-kun/Randomized-Tools')),
+      h('li', {}, 'Isi Language: Docker, Root Directory: server, Instance Type: Free.'), h('li', {}, 'Tambahkan Environment Variable bernama TOKEN, isi dengan kata sandi acak buatanmu, lalu Deploy.'), h('li', {}, 'Isi alamat .onrender.com dan TOKEN tadi di sini.')),
     h('div', { class: 'row' }, field('Alamat server cloud', inCloud), field('Kunci akses', key)),
     h('div', { class: 'row end' }, h('button', { type: 'button', onclick: async () => {
       persist(); const res = {}; const list = servers(), show = () => { st.textContent = list.map(s => `Server ${s.name}: ${res[s.name] || 'mengecek…'}`).join('\n'); }; show();
